@@ -89,7 +89,8 @@ class IndexedDBStore extends BaseStore{
  async reorderQueue(id,order){const x={...this.q.get(id),order};await this._tx('queue',s=>s.put(x));this.q.set(id,x);this.emit()}
  async dequeue(id){await this._tx('queue',s=>s.delete(id));this.q.delete(id);this.emit()}
  async setQueueStatus(id,status){const x=this.q.get(id);if(!x||(x.status||'fila')===status)return;const y={...x,status};await this._tx('queue',s=>s.put(y));this.q.set(id,y);this.emit()}
- async addPhoto(folderId,blob,name=''){const x={id:uid(),folderId,blob,name,note:'',createdAt:Date.now()};await this._tx('photos',s=>s.put(x));this.p.set(x.id,x);this.emit();return x}
+ async setSpec(id,spec){const x={...this.p.get(id),spec};this.p.set(id,x);await this._tx('photos',s=>s.put(x));this.emit('note')}
+ async addPhoto(folderId,blob,name='',size=0){const x={id:uid(),folderId,blob,name,note:'',createdAt:Date.now()};const sz=Number(size)>0?Number(size):(blob&&blob.size)||0;if(sz>0)x.size=sz;await this._tx('photos',s=>s.put(x));this.p.set(x.id,x);this.emit();return x}
  async updateNote(id,note){const x={...this.p.get(id),note};this.p.set(id,x);await this._tx('photos',s=>s.put(x));this.emit('note')}
  async setTechniques(id,techniques,groupedAt){const x={...this.p.get(id),techniques};if(groupedAt)x.groupedAt=groupedAt;this.p.set(id,x);await this._tx('photos',s=>s.put(x));this.emit()}
  async movePhoto(id,folderId){const x={...this.p.get(id),folderId};await this._tx('photos',s=>s.put(x));this.p.set(id,x);this.emit()}
@@ -213,9 +214,10 @@ class FirebaseStore extends BaseStore{
  async reorderQueue(id,order){const x=this.q.get(id);if(x&&x.order===order)return;if(x){this.q.set(id,{...x,order});this.emit()}await this.fs.updateDoc(this._d(this.cq,id),{order})}/* v16: reorder is not a tracked modification (no glow) */
  async dequeue(id){await this.fs.deleteDoc(this._d(this.cq,id))}
  async setQueueStatus(id,status){const x=this.q.get(id);if(!x||(x.status||'fila')===status)return;this.q.set(id,{...x,status});this.emit();await this.fs.updateDoc(this._d(this.cq,id),{status})}/* status is not a tracked modification: no mods.* write, no glow */
- async addPhoto(folderId,blob,name=''){const id=uid();const [data,thumb]=await Promise.all([fitDataURL(blob),encodeJPEG(blob,300,.7)]);
+ async setSpec(id,spec){const x=this.p.get(id);if(x)this.p.set(id,{...x,spec});await this.fs.updateDoc(this._d(this.cp,id),{spec})}/* v18n: só o campo 'spec' */
+ async addPhoto(folderId,blob,name='',size=0){const id=uid();const [data,thumb]=await Promise.all([fitDataURL(blob),encodeJPEG(blob,300,.7)]);
   await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data);
-  const x={folderId,name,note:'',createdAt:Date.now(),thumb};await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
+  const x={folderId,name,note:'',createdAt:Date.now(),thumb};const sz=Number(size)>0?Number(size):(blob&&blob.size)||0;if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
  async updateNote(id,note){const x=this.p.get(id)||{};if((x.note||'')===note)return;const old=new Set(noteLines(x.note)),om=x.noteMods||{},nm={};
   for(const l of noteLines(note)){const h=lineHash(l);nm[h]=old.has(l)&&om[h]?om[h]:this._M()}
   this.p.set(id,{...x,note,noteMods:nm});await this.fs.updateDoc(this._d(this.cp,id),{note,noteMods:nm})}
@@ -291,17 +293,21 @@ const trash=document.getElementById('trash');
 
 function msTime(t){return t&&t.toMillis?t.toMillis():t&&t.seconds?t.seconds*1000:typeof t==='number'?t:0}
 function fmtDate(t){const m=msTime(t);if(!m)return'—';const o=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(m)).map(x=>[x.type,x.value]));return`${o.day}-${o.month}-${o.year}`}
-function fmtSize(n){if(n==null||n==='')return'—';n=Number(n);if(!Number.isFinite(n)||n<=0)return'—';if(n<1024)return Math.round(n)+' B';if(n<1048576){const k=n/1024;return(k<10?k.toFixed(1):String(Math.round(k))).replace('.',',')+' KB'}return(n/1048576).toFixed(1).replace('.',',')+' MB'}
+function fmtSize(n){if(n==null||n==='')return'—';n=Number(n);if(!Number.isFinite(n)||n<=0)return'—';if(n<1024)return Math.round(n)+' B';if(n<1048576){const k=n/1024;return(k<10?k.toFixed(1):String(Math.round(k)))+' KB'}return(n/1048576).toFixed(1)+' MB'}
 function photoSize(p){if(p&&Number(p.size)>0)return Number(p.size);if(p&&p.blob&&p.blob.size>0)return p.blob.size;return null}
 function listDesc(p,note){const n=String(note!=null?note:(p&&p.note)||'').split('\n').map(s=>s.trim()).filter(Boolean)[0];if(n)return n;const nm=String((p&&p.name)||''),ext=(nm.split('.').pop()||'').toLowerCase();if(['jpg','jpeg','png','webp','gif','bmp','svg','tif','tiff'].includes(ext))return ext==='jpg'||ext==='jpeg'?'JPEG':ext.toUpperCase();return'Imagem'}
+const listName=p=>(p&&(p.title||p.name))||'Foto';const PF_SZ=['P','M','G','GG','XG','XXG'];const specOf=p=>(p&&p.spec&&typeof p.spec==='object')?p.spec:{};
+function pfHTML(p){const s=specOf(p),tg=(k,l)=>`<div class="pf-r"><span class="pf-l">${l}</span><button type="button" class="pf-t${s[k]?' on':''}" data-k="${k}" role="switch" aria-checked="${s[k]?'true':'false'}" aria-label="${l}"><i></i></button></div>`;
+ return`<div class="pform"><div class="pf-r"><span class="pf-l">Quantidade</span><input class="pf-q" type="number" min="0" max="99999" inputmode="numeric" placeholder="0" data-spec="${p.id}" value="${s.qtd!=null&&s.qtd!==''?esc(String(s.qtd)):''}"></div><div class="pf-r"><span class="pf-l">Tamanho</span><div class="pf-sz">${PF_SZ.map(z=>`<button type="button" data-sz="${z}" class="${s.tam===z?'on':''}">${z}</button>`).join('')}</div></div>${tg('frente','Frente')}${tg('costa','Costa')}</div>`}
 function listMeta(t,sz){return`<div class="l-meta"><span class="l-date">${fmtDate(t)}</span><span class="l-size">${fmtSize(sz)}</span></div>`}
 const LF_CH=d=>`<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const HB_HIST=`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>`;
 const HB_UP=`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>`;
 function lfSibs(f){return store.folders(f.parentId??null).filter(x=>!x.isHistory&&(f.parentId||!x.isOrder))}
 /* v18l: lista — cada pasta é um retângulo com o nome no meio da borda ( ‹ Nome › ) */
+function lfEmptyBox(el,f,isCur){el.classList.add('is-empty');const lbl=el.querySelector(':scope > legend.lf-lbl');if(lbl){const d=document.createElement('div');d.className=lbl.className;for(const a of[...lbl.attributes])if(a.name!=='class')d.setAttribute(a.name,a.value);while(lbl.firstChild)d.append(lbl.firstChild);lbl.replaceWith(d);if(!isCur){d.onclick=()=>{if(!editing)go(f.id)};dragSource(d,{type:'folder',id:f.id});dropTarget(d,f.id)}}const sin=el.querySelector('.lf-in');sin.classList.add('empty');if(!sin.querySelector('.lf-empty'))sin.append($(`<div class="lf-empty">Pasta vazia</div>`));return el}
 function lfMake(f,isCur){const sibs=f.isHistory?[]:lfSibs(f),i=sibs.findIndex(x=>x.id===f.id),pv=i>0?sibs[i-1]:null,nx=i>=0&&i<sibs.length-1?sibs[i+1]:null;
- const el=$(`<div class="lf${isCur?' lf-cur':''}"><div class="lf-lbl"${isCur?'':` data-folder="${f.id}" draggable="true"`} title="${esc(f.name)}"><button type="button" class="lf-a" data-s="p" aria-label="Pasta anterior"${pv?'':' disabled'}>${LF_CH('m15 18-6-6 6-6')}</button><span class="nm">${esc(f.name)}</span><button type="button" class="lf-a" data-s="n" aria-label="Próxima pasta"${nx?'':' disabled'}>${LF_CH('m9 18 6-6-6-6')}</button></div><div class="lf-in"></div></div>`);
+ const el=$(`<fieldset class="lf${isCur?' lf-cur':''}"><legend class="lf-lbl"${isCur?'':` data-folder="${f.id}" draggable="true"`} title="${esc(f.name)}"><span class="lf-lab"><button type="button" class="lf-a" data-s="p" aria-label="Pasta anterior"${pv?'':' disabled'}>${LF_CH('m15 18-6-6 6-6')}</button><span class="nm">${esc(f.name)}</span><button type="button" class="lf-a" data-s="n" aria-label="Próxima pasta"${nx?'':' disabled'}>${LF_CH('m9 18 6-6-6-6')}</button></span></legend><div class="lf-in"></div></fieldset>`);
  const lbl=el.querySelector('.lf-lbl');
  el.querySelectorAll('.lf-a').forEach(b=>{b.draggable=false;b.onclick=ev=>{ev.stopPropagation();const t=b.dataset.s==='p'?pv:nx;if(t&&!editing)go(t.id)}});
  if(!isCur){lbl.onclick=()=>{if(!editing)go(f.id)};dragSource(lbl,{type:'folder',id:f.id});dropTarget(lbl,f.id)}
@@ -309,7 +315,7 @@ function lfMake(f,isCur){const sibs=f.isHistory?[]:lfSibs(f),i=sibs.findIndex(x=
 function go(id){cur=id||null;location.hash=cur?'#/pastas/'+cur:'#/pastas'}
 function render(){
  if(cur&&!store.folder(cur))cur=null;
- const fa=document.activeElement,fid=fa?.dataset?.note,sel=fid?[fa.selectionStart,fa.selectionEnd]:null;const scroll=main.scrollTop;
+ const fa=document.activeElement,fid=fa?.dataset?.note,sel=fid?[fa.selectionStart,fa.selectionEnd]:null,spid=fa?.dataset?.spec;const scroll=main.scrollTop;
  const path=store.path(cur);const c=store.counts(cur);if(!cur)c.folders=store.folders(null).filter(f=>!f.isHistory&&!f.isOrder).length;
  const oldR=new Map(),oldEl=new Map();if(!tdrag&&!drag)main.querySelectorAll('.ph[data-photo]').forEach(el=>{oldR.set(el.dataset.photo,el.getBoundingClientRect());oldEl.set(el.dataset.photo,el)});const sameView=lastView===cur;lastView=cur;const inHist=store.isHist(cur);
  main.innerHTML='';const LV=document.body.classList.contains('pastas-list');
@@ -345,7 +351,7 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
  const tk=p=>p.groupedAt||p.createdAt||0;const sorted=store.photos(fid).map((p,i)=>({p,i,g:gi(p)})).sort((a,b)=>a.g-b.g||tk(b.p)-tk(a.p)||b.i-a.i);const anyG=sorted.some(x=>x.g<TECH.length);let lastG=-1;
  for(const {p,g} of sorted){const open=document.body.classList.contains('pastas-list')?listNotesOpen.has(p.id):!closedNotes.has(p.id);const grpLbl=anyG&&g!==lastG?(g<TECH.length?`<span class="grp-lbl" style="--tc:${TECH[g].c}"><i></i>${TECH[g].n}</span>`:`<span class="grp-lbl none"><i></i>Sem técnica</span>`):'';lastG=g;
   const e=$(`<div class="ph${grpLbl?' grp-start':''}" style="--gc:${g<TECH.length?TECH[g].c:'rgba(255,255,255,.18)'}" draggable="true" data-photo="${p.id}">${grpLbl}${techBar(p)}<div class="frame"><img alt="" loading="lazy" decoding="async" src="${store.photoURL(p)}"></div><button class="plus${open?' open':''}${p.note?' has':''}" title="Anotações (clique duplo para ampliar)">+</button><button class="aic" title="Conversar com o ChatGPT / Grok sobre esta imagem" aria-label="Chat com IA">${AIC_IC}</button>${relBtn(p.id)}
-   <div class="l-txt"><div class="pnm" title="${esc(dispName(p))}">${esc(dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<button type="button" class="l-dsc${open?' open':''}"><span>Descrição<i></i></span></button><div class="note${open?' open':''}"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div>`);
+   <div class="l-txt"><div class="pnm" title="${esc(LV?listName(p):dispName(p))}">${esc(LV?listName(p):dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<button type="button" class="l-dsc${open?' open':''}"><span>Descrição<i></i></span></button><div class="note${open?' open':''}">${LV?pfHTML(p):''}<div class="ncol"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div></div>`);
   e.querySelector('.frame').onclick=()=>{if(!editing)lightbox(p.id)};
   const ds=e.querySelector('.l-dsc'),pl=e.querySelector('.plus'),nb=e.querySelector('.note'),ta=e.querySelector('textarea'),sv=e.querySelector('.saved');
   const toggleNote=()=>{let o;if(document.body.classList.contains('pastas-list')){if(listNotesOpen.has(p.id))listNotesOpen.delete(p.id);else listNotesOpen.add(p.id);o=listNotesOpen.has(p.id)}else{o=closedNotes.has(p.id);o?closedNotes.delete(p.id):closedNotes.add(p.id);saveClosed()}nb.classList.toggle('open',o);pl.classList.toggle('open',o);ds.classList.toggle('open',o);if(o)setTimeout(()=>ta.focus(),200)};
@@ -356,6 +362,12 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
   ta.addEventListener('click',()=>ackNoteLine(p.id,ta));
   let tm;ta.oninput=()=>{const ld=e.querySelector('.l-desc');if(ld)ld.textContent=listDesc(p,ta.value);paintNote(p.id,ta,nbk);sv.textContent='…';clearTimeout(tm);tm=setTimeout(async()=>{await store.updateNote(p.id,ta.value);pl.classList.toggle('has',!!ta.value);sv.textContent='Salvo ✓'},400)};
   ta.draggable=false;ta.addEventListener('dragstart',ev=>ev.stopPropagation());
+  {const pf=e.querySelector('.pform');if(pf){/* v18n: formulário da Descrição (Quantidade, Tamanho, Frente, Costa) salvo em photo.spec */
+   pf.querySelectorAll('input,button').forEach(x=>x.draggable=false);pf.addEventListener('dragstart',ev=>ev.stopPropagation());pf.addEventListener('click',ev=>ev.stopPropagation());pf.addEventListener('dblclick',ev=>ev.stopPropagation());
+   const save=async u=>{const s={...specOf(store.photo(p.id)||p),...u};sv.textContent='…';try{await store.setSpec(p.id,s);sv.textContent='Salvo ✓'}catch(err){console.warn(err);sv.textContent='Erro ao salvar'}};
+   const q=pf.querySelector('.pf-q');let qt;q.oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{const v=q.value.trim();save({qtd:v===''?null:Math.max(0,Math.min(99999,parseInt(v,10)||0))})},400)};
+   pf.querySelectorAll('.pf-sz button').forEach(b=>b.onclick=()=>{const on=!b.classList.contains('on');pf.querySelectorAll('.pf-sz button').forEach(x=>x.classList.remove('on'));if(on)b.classList.add('on');save({tam:on?b.dataset.sz:null})});
+   pf.querySelectorAll('.pf-t').forEach(b=>b.onclick=()=>{const on=!b.classList.contains('on');b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on));save({[b.dataset.k]:on})})}}
   e.querySelectorAll('.tech button').forEach(b=>{b.draggable=false;b.onclick=async ev=>{ev.stopPropagation();const k=b.dataset.t;const gk=p.id+'|'+k;
    if(b.classList.contains('unseen')){markSeen(p.id,'tech_'+k);techGrace.set(gk,Date.now()+800);return}
    if((techGrace.get(gk)||0)>Date.now()){techGrace.set(gk,Date.now()+800);return}/* burst of clicks used to stop the pulse: ignored, no write */const curT=Array.isArray(p.techniques)?p.techniques:[];
@@ -367,9 +379,9 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
  };
  renderPhotos(cur,host);
  if(LV){for(const f of subLf){const sl=lfMake(f,false),sin=sl.querySelector('.lf-in');renderPhotos(f.id,sin);const ns=store.folders(f.id).filter(x=>!x.isHistory).length;
-   if(!store.photos(f.id).length){if(ns)sin.append($(`<div class="lf-sum">${ns} subpasta${ns===1?'':'s'}</div>`));else{sl.classList.add('is-empty');sin.classList.add('empty');sin.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
+   if(!store.photos(f.id).length){if(ns)sin.append($(`<div class="lf-sum">${ns} subpasta${ns===1?'':'s'}</div>`));else lfEmptyBox(sl,f,false)}
    grid.append(sl)}
-  if(cur&&!store.photos(cur).length&&!curF?.files?.length){host.closest('.lf')?.classList.add('is-empty');host.classList.add('empty');host.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
+  if(cur&&!store.photos(cur).length&&!curF?.files?.length){const box=host.closest('.lf');if(box)lfEmptyBox(box,store.folder(cur),true)}}
 
  if(!cur&&!store.folders(null).length)grid.append($(`<div class="p-empty">Crie sua primeira pasta clicando em “+”.</div>`));
  if(!LV&&inHist&&!store.photos(cur).length)grid.append($(`<div class="p-empty">Nenhuma foto no histórico ainda.</div>`));
@@ -387,7 +399,8 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
   oldEl.forEach((el,id)=>{if(main.querySelector(`.ph[data-photo="${id}"]`))return;const r=oldR.get(id);const g=el.cloneNode(true);g.classList.add('leaving');Object.assign(g.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',margin:0,zIndex:60,pointerEvents:'none'});
    document.body.append(g);const toQ=store.queued(id)&&qr.width>0;const dx=toQ?qr.left+qr.width/2-(r.left+r.width/2):0,dy=toQ?Math.min(qr.top+80,qr.bottom-40)-(r.top+r.height/2):-20;
    g.animate([{transform:'none',opacity:1},{transform:`translate(${dx}px,${dy}px) scale(.25)`,opacity:0}],{duration:520,easing:'cubic-bezier(.4,0,.2,1)'}).onfinish=()=>g.remove()})}
- if(fid){const t=main.querySelector(`textarea[data-note="${fid}"]`);if(t){t.focus();t.setSelectionRange(...sel)}}}
+ if(fid){const t=main.querySelector(`textarea[data-note="${fid}"]`);if(t){t.focus();t.setSelectionRange(...sel)}}
+ if(spid){const t=main.querySelector(`input[data-spec="${spid}"]`);if(t)t.focus()}}
 function dragSource(el,item){
  el.addEventListener('dragstart',ev=>{drag=item;ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',item.type+':'+item.id);el.classList.add('dragging');document.body.classList.add('dnd')});
  el.addEventListener('dragend',()=>{drag=null;qClear();el.classList.remove('dragging');document.body.classList.remove('dnd');document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));trash.classList.remove('hot')});
@@ -414,7 +427,7 @@ trash.addEventListener('drop',async ev=>{ev.preventDefault();trash.classList.rem
 let tdrag=null;
 function touchDrag(el,item){
  el.addEventListener('contextmenu',e=>{if(tdrag||e.pointerType==='touch'||matchMedia('(pointer:coarse)').matches)e.preventDefault()});
- el.addEventListener('touchstart',ev=>{if(ev.touches.length!==1||ev.target.closest('textarea,.plus,.rel,.q-x,.q-st,.tech'))return;const t=ev.touches[0];const st={x:t.clientX,y:t.clientY};
+ el.addEventListener('touchstart',ev=>{if(ev.touches.length!==1||ev.target.closest('textarea,.plus,.rel,.q-x,.q-st,.tech,.pform'))return;const t=ev.touches[0];const st={x:t.clientX,y:t.clientY};
   const timer=setTimeout(()=>{const r=el.getBoundingClientRect();const g=el.cloneNode(true);g.className+=' ghost';Object.assign(g.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',pointerEvents:'none',zIndex:200,opacity:.85,transform:'scale(1.06)'});
    document.body.append(g);tdrag={el,item,g,dx:st.x-r.left,dy:st.y-r.top,sx:st.x,sy:st.y,moved:false,over:null};drag=item;el.classList.add('dragging');document.body.classList.add('dnd');navigator.vibrate?.(15)},450);
   const cancel=()=>{clearTimeout(timer);el.removeEventListener('touchmove',mv);el.removeEventListener('touchend',cancel)};
@@ -431,7 +444,7 @@ document.addEventListener('touchend',endT,{passive:false});document.addEventList
 async function newFolder(){const name=await modal({title:'Nova pasta',input:true});if(name)await store.createFolder(name,cur)}
 const fileIn=$(`<input type="file" accept="image/*" multiple hidden>`);document.body.append(fileIn);fileIn.onchange=()=>{upload(fileIn.files);fileIn.value=''};
 async function upload(files){const list=[...files].filter(f=>f.type.startsWith('image/'));if(!list.length)return toast('Selecione arquivos de imagem');const target=cur;let ok=0;
- for(const f of list){try{await store.addPhoto(target,await compress(f),f.name);ok++}catch(e){console.warn(e)}}toast(`${ok} foto${ok===1?'':'s'} enviada${ok===1?'':'s'}`)}
+ for(const f of list){try{await store.addPhoto(target,await compress(f),f.name,f.size);ok++}catch(e){console.warn(e)}}toast(`${ok} foto${ok===1?'':'s'} enviada${ok===1?'':'s'}`)}
 /* v18: chat IA por cartão (aichat.js carregado só quando usado) */
 const AIC_IC='<svg viewBox="0 0 24 24"><path d="M6 3.5h12a3 3 0 0 1 3 3v7.5a3 3 0 0 1-3 3h-5l-4.5 4v-4H6a3 3 0 0 1-3-3V6.5a3 3 0 0 1 3-3z" fill="#22c55e" stroke="#0f1520" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 8.6h9M7.5 12h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 async function openAI(p){if(editing)return;try{const m=await import('./aichat.js?v=18i');const f=store.folder(store.homeOf?store.homeOf(p.id):p.folderId);m.openAIChat({store,photo:p,name:dispName(p),folderName:f?f.name:'',clientId:CLIENT_ID})}catch(e){console.warn('chat IA:',e);toast('Não consegui abrir o chat da IA')}}
@@ -530,18 +543,14 @@ const cp1000=t=>Array.from(String(t||'')).slice(0,1000).join('');/* count by cod
 const EMOJI_ONLY=/^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\p{Emoji_Modifier}|\u200D(?:\p{Extended_Pictographic})\uFE0F?)*\s*){1,3}$/u;
 const chatId=localStorage.getItem(CHAT_ID_KEY)||CLIENT_ID;
 let chatKey=null,chatMsgs=[];
-chatEl.innerHTML=`<div class="c-grip" title="Arraste para redimensionar" aria-hidden="true"><i></i></div><button type="button" class="c-min" title="Minimizar o chat" aria-label="Minimizar o chat" aria-expanded="true"><i></i></button><div class="c-head" role="button" tabindex="0"><svg class="c-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/></svg><b>Chat</b><span class="c-where"></span><span class="c-badge" hidden></span><button class="c-me" title="Alterar seu nome"></button><span class="c-chev" title="Minimizar"></span></div>
+chatEl.innerHTML=`<div class="c-grip" title="Arraste para redimensionar" aria-hidden="true"><i></i></div><div class="c-head" role="button" tabindex="0"><svg class="c-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/></svg><b>Chat</b><span class="c-where"></span><span class="c-badge" hidden></span><button class="c-me" title="Alterar seu nome"></button><span class="c-chev" title="Minimizar"></span></div>
  <div class="c-body"><div class="c-list" aria-live="polite"></div><div class="c-pend" hidden></div><form class="c-form"><button class="c-emo" type="button" title="Emojis" aria-label="Emojis">😊</button><button class="c-attb" type="button" title="Anexar imagem" aria-label="Anexar imagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button><input class="c-in" maxlength="2000" placeholder="Escreva uma mensagem…" autocomplete="off"><button class="c-send" type="submit" title="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></button></form></div>`;
 const cList=chatEl.querySelector('.c-list'),cIn=chatEl.querySelector('.c-in'),cMe=chatEl.querySelector('.c-me'),cBadge=chatEl.querySelector('.c-badge');
 const cKey=matchMedia('(max-width:900px)').matches?'raglan-chat-collapsed-m':'raglan-chat-collapsed';
 chatEl.classList.toggle('collapsed',(localStorage.getItem(cKey)??(matchMedia('(max-width:900px)').matches?'1':'0'))==='1');
 let unread=0;
-function paintMin(){const b=chatEl.querySelector('.c-min');if(!b)return;const c=chatEl.classList.contains('collapsed');b.title=c?'Mostrar o chat':'Minimizar o chat';b.setAttribute('aria-label',b.title);b.setAttribute('aria-expanded',String(!c))}
-function setCollapsed(c){chatEl.classList.toggle('collapsed',c);if(!c&&matchMedia('(max-width:900px)').matches)qp.classList.add('collapsed');/* v13: phone drawers are exclusive */localStorage.setItem(cKey,c?'1':'0');paintMin();if(!c){unread=0;cBadge.hidden=true;cList.scrollTop=cList.scrollHeight;cIn.focus({preventScroll:true})}}
-paintMin();
-chatEl.querySelector('.c-min').onclick=e=>{e.preventDefault();e.stopPropagation();setCollapsed(!chatEl.classList.contains('collapsed'))};
-chatEl.querySelector('.c-min').onpointerdown=e=>e.stopPropagation();
-chatEl.querySelector('.c-head').onclick=e=>{if(e.target.closest('.c-me,.c-min'))return;setCollapsed(!chatEl.classList.contains('collapsed'))};
+function setCollapsed(c){chatEl.classList.toggle('collapsed',c);if(!c&&matchMedia('(max-width:900px)').matches)qp.classList.add('collapsed');/* v13: phone drawers are exclusive */localStorage.setItem(cKey,c?'1':'0');if(!c){unread=0;cBadge.hidden=true;cList.scrollTop=cList.scrollHeight;cIn.focus({preventScroll:true})}}
+chatEl.querySelector('.c-head').onclick=e=>{if(e.target.closest('.c-me'))return;setCollapsed(!chatEl.classList.contains('collapsed'))};
 chatEl.querySelector('.c-head').onkeydown=e=>{if(e.key==='Enter'&&e.target===e.currentTarget)setCollapsed(!chatEl.classList.contains('collapsed'))};
 function meName(){return localStorage.getItem(CHAT_ME_KEY)||''}
 function paintMe(){const n=meName();cMe.textContent=n?n:'';cMe.hidden=!n}paintMe();

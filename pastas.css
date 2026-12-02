@@ -804,6 +804,10 @@ body.aic-open{overflow:hidden}
 .chat.collapsed .c-min i{border-top:0;border-bottom:6px solid #9fb3cc}
 .chat.collapsed .c-min:hover i{border-bottom-color:#e8edf5}
 @media (max-width:900px){.c-min{width:36px;height:20px;opacity:.55}.c-min i{border-left-width:6px;border-right-width:6px;border-top-width:7px}.chat.collapsed .c-min i{border-bottom-width:7px}}
+/* v18n: só o chevron da direita; o triângulo .c-min some */
+.c-min{display:none!important}
+body.pastas-on .toast{bottom:196px}
+@media (max-width:900px){body.pastas-on .toast{bottom:calc(132px + env(safe-area-inset-bottom))}}
 body.pastas-on .toast{bottom:252px}
 @media (max-width:900px){body.pastas-on .toast{bottom:calc(188px + env(safe-area-inset-bottom))}}
 
@@ -954,14 +958,72 @@ body.pastas-list .lf .ph .note.open{margin:4px 0 8px}
  .lf{padding:16px 2px 16px}
 }
 
-/* v18m: sem “pílula” no nome da pasta — só o texto interrompe a borda */
-body.pastas-list .lf-lbl{border:0!important;border-radius:0!important;box-shadow:none!important;padding:0 14px;background:#16171a;min-height:0;line-height:1.15;height:auto}
-body.pastas-list .lf-lbl .nm{line-height:1.15}
-body.pastas-list .lf.is-empty>.lf-lbl{background:linear-gradient(#16171a 49%,#5a5d63 51%)}
-body.pastas-list .lf .tile.file-t{border:0;border-radius:0;margin:0;padding:10px 16px 0}
-body.pastas-list .lf .ph .l-dsc{margin-top:2px;height:22px}
-
-/* v18m: o nome interrompe a borda como um fieldset, sem retângulo atrás do texto */
-body.pastas-list .lf-lbl,body.pastas-list .lf.is-empty>.lf-lbl{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0 14px;min-height:0;line-height:1.15;height:auto;position:absolute}
-body.pastas-list .lf-lbl::before{content:"";position:absolute;left:10px;right:10px;top:50%;height:3px;margin-top:-1.5px;background:#16171a;z-index:-1}
-body.pastas-list .lf.is-empty>.lf-lbl::before{background:linear-gradient(#16171a 50%,#5a5d63 50%)}
+/* ===== v18n: lista — legenda real de fieldset (corte limpo na borda), itens com mais respiro, nome com extensão, Descrição com formulário + anotações ===== */
+/* pasta = <fieldset>, nome = <legend>: a borda para com uma folga antes da seta esquerda e volta depois da direita, sem mancha atrás (funciona sobre o gradiente) */
+body.pastas-list fieldset.lf{min-width:0;margin:22px 0 0;padding:4px 0 18px;border:1px solid rgba(190,198,212,.42);border-radius:16px;background:transparent}
+body.pastas-list fieldset.lf:not(.is-empty)>legend.lf-lbl{display:table;position:static;left:auto;top:auto;transform:none;float:none;margin:0 auto;padding:0 10px;width:max-content;max-width:88%;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;line-height:22px;height:auto}
+body.pastas-list fieldset.lf:not(.is-empty)>legend.lf-lbl::before{content:none;display:none}
+body.pastas-list .lf-lab{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}
+body.pastas-list .lf-lbl .nm{font:700 16px/22px Nunito,sans-serif;color:#f4f6fa;padding:0}
+body.pastas-list .lf-lbl.drop{background:none!important;box-shadow:none!important}
+body.pastas-list .lf-lbl.drop .nm{color:#8cc2ff}
+body.pastas-list .lf-a{width:22px;height:22px;color:#eef1f6;opacity:1}
+body.pastas-list .lf-a svg{width:15px;height:15px;stroke:#eef1f6}
+body.pastas-list .lf-a:disabled{opacity:.6;color:#dfe4ec}
+body.pastas-list .lf-a:disabled svg{stroke:currentColor}
+/* pasta vazia: um único retângulo cinza de ~80 px, borda inteira (sem corte); nome e “Pasta vazia” dentro */
+body.pastas-list .lf.is-empty{display:flex;flex-direction:column;align-items:center;box-sizing:border-box;height:80px;min-height:80px;margin:22px 0 0;padding:0;background:#5f6066;border:1px solid rgba(225,228,234,.6);border-radius:16px}
+body.pastas-list .lf.is-empty>.lf-lbl{position:static!important;left:auto;top:auto;transform:none!important;display:flex;justify-content:center;margin:12px auto 0;padding:0 8px;height:auto;line-height:20px;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+body.pastas-list .lf.is-empty>.lf-lbl::before{content:none;display:none}
+body.pastas-list .lf.is-empty .lf-lab{gap:6px}
+body.pastas-list .lf.is-empty .lf-lbl .nm{font:700 13.5px/20px Nunito,sans-serif;color:#fff}
+body.pastas-list .lf.is-empty .lf-a{color:#fff;width:18px;height:20px}
+body.pastas-list .lf.is-empty .lf-a svg{width:13px;height:13px;stroke:#fff}
+body.pastas-list .lf.is-empty .lf-a:disabled{opacity:.7;color:#fff}
+body.pastas-list .lf.is-empty>.lf-in.empty{flex:1;display:flex;align-items:center;justify-content:center;background:transparent;margin:0;padding:0 8px 14px;min-height:0;border-radius:0}
+body.pastas-list .lf.is-empty .lf-empty{font:700 15px/20px Nunito,sans-serif;color:#fff}
+/* itens: miniatura 60 px, ~20 px de respiro, nome com extensão, tamanho à direita */
+body.pastas-list .lf .ph,body.pastas-list .lf .ph:last-child{display:flex;flex-wrap:wrap;align-items:center;margin:0;padding:20px 20px 0;gap:0 20px;border:0;border-radius:0;background:transparent}
+body.pastas-list .lf .ph .frame{width:60px;height:60px;border-radius:7px;border:0!important;box-shadow:none!important;flex:none;background:#111}
+body.pastas-list .lf .ph .frame img{width:100%;height:100%;object-fit:cover;border-radius:7px}
+body.pastas-list .lf .ph .l-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+body.pastas-list .lf .ph .pnm{font:700 16px/20px Nunito,sans-serif;color:#fff}
+body.pastas-list .lf .ph .l-desc{font:500 14px/18px Nunito,sans-serif;color:#9aa3b1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pastas-list .lf .ph .l-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:6.5em;margin-left:auto;text-align:right}
+body.pastas-list .lf .ph .l-meta .l-date{font:600 14px/20px Nunito,sans-serif;color:#fff}
+body.pastas-list .lf .ph .l-meta .l-size{font:500 13.5px/18px Nunito,sans-serif;color:#9aa3b1}
+/* linha da Descrição: risco fino quase de borda a borda, palavra no meio e seta branca logo abaixo */
+body.pastas-list .lf .ph .l-dsc{display:flex;align-items:flex-start;width:100%;flex-basis:100%;order:10;margin:12px 0 0;padding:0;height:28px;border:0;background:transparent;cursor:default}
+body.pastas-list .lf .ph .l-dsc::before,body.pastas-list .lf .ph .l-dsc::after{content:"";flex:1;height:1px;margin-top:8px;background:rgba(190,198,212,.34)}
+body.pastas-list .lf .ph .l-dsc span{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 12px;font:800 13.5px/16px Nunito,sans-serif;color:#fff;cursor:pointer}
+body.pastas-list .lf .ph .l-dsc i{display:block;width:7px;height:7px;margin:1px 0 0;border-right:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(45deg);transition:transform .2s}
+body.pastas-list .lf .ph .l-dsc.open i{transform:rotate(-135deg);margin-top:4px}
+/* painel aberto: formulário à esquerda, anotações à direita, duas caixas com ~12 px de vão; no celular, formulário em cima */
+body.pastas-list .lf .ph .note{order:20;flex-basis:100%;width:100%;max-height:0;margin:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;column-gap:12px;align-items:stretch}
+body.pastas-list .lf .ph .note.open{max-height:280px;margin:8px 0 6px;overflow:visible}
+body.pastas-list .lf .ph .ncol{position:relative;display:flex;flex-direction:column;min-width:0;min-height:118px}
+body.pastas-list .lf .ph .ncol .nwrap{flex:1;display:flex;min-height:118px;border:1px solid rgba(190,198,212,.22);border-radius:10px;background:rgba(12,18,30,.85)}
+body.pastas-list .lf .ph .ncol textarea{flex:1;width:100%;height:auto;min-height:118px;resize:none;box-sizing:border-box}
+body.pastas-list .lf .ph .ncol .nback{box-sizing:border-box}
+body.pastas-list .lf .ph .saved{position:absolute;right:10px;bottom:5px;height:14px;z-index:2;pointer-events:none}
+.pform{display:none}
+body.pastas-list .lf .ph .pform{display:grid;grid-template-columns:auto 1fr;align-items:center;align-content:center;gap:7px 12px;padding:10px 12px;margin:0;border:1px solid rgba(190,198,212,.22);border-radius:10px;background:rgba(12,18,30,.85);box-sizing:border-box;min-width:0;min-height:118px}
+body.pastas-list .lf .ph .pf-r{display:contents}
+body.pastas-list .lf .ph .pf-l{font:700 13px Nunito,sans-serif;color:#c9d1dc;white-space:nowrap}
+body.pastas-list .lf .ph .pf-q{width:84px;height:24px;padding:0 8px;border-radius:7px;border:1px solid rgba(190,198,212,.3);background:#0d121b;color:#fff;font:600 13px Nunito,sans-serif;box-sizing:border-box}
+body.pastas-list .lf .ph .pf-sz{display:flex;flex-wrap:wrap;gap:4px}
+body.pastas-list .lf .ph .pf-sz button{min-width:30px;height:24px;padding:0 6px;border-radius:7px;border:1px solid rgba(190,198,212,.3);background:#0d121b;color:#dfe5ee;font:700 12px Nunito,sans-serif;cursor:pointer}
+body.pastas-list .lf .ph .pf-sz button.on{background:#2f8cff;border-color:#2f8cff;color:#fff}
+body.pastas-list .lf .ph .pf-t{position:relative;width:38px;height:22px;padding:0;border-radius:99px;border:1px solid rgba(190,198,212,.35);background:#0d121b;cursor:pointer;justify-self:start}
+body.pastas-list .lf .ph .pf-t i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#aeb7c4;transition:left .18s,background .18s}
+body.pastas-list .lf .ph .pf-t.on{background:#2f8cff;border-color:#2f8cff}
+body.pastas-list .lf .ph .pf-t.on i{left:18px;background:#fff}
+body.pastas-list .lf .tile.file-t{border:0;border-radius:0;margin:0;padding:12px 20px 0}
+@media (max-width:900px){
+ body.pastas-list fieldset.lf:not(.is-empty){padding:4px 0 16px}
+ body.pastas-list .lf .ph,body.pastas-list .lf .ph:last-child{padding:18px 14px 0;gap:0 14px}
+ body.pastas-list .lf .ph .note{grid-template-columns:1fr;row-gap:10px}
+ body.pastas-list .lf .ph .note.open{max-height:440px}
+ body.pastas-list .lf .ph .ncol,body.pastas-list .lf .ph .ncol .nwrap,body.pastas-list .lf .ph .ncol textarea,body.pastas-list .lf .ph .pform{min-height:96px}
+ body.pastas-list .lf-lbl .nm{max-width:52vw}
+}
