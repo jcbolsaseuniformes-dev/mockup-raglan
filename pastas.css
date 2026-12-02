@@ -1096,3 +1096,34 @@ body.pastas-list .lf .ph .vet-wrap{position:relative;display:flex;flex-direction
 body.pastas-list .lf .ph .vet-wrap .ia-ring{display:none;position:absolute;top:calc(100% + 4px);left:50%;width:16px;height:16px;margin:0 0 0 -8px;box-sizing:border-box;border:2px solid rgba(47,140,255,.28);border-top-color:#2f8cff;border-radius:50%;animation:iaspin .7s linear infinite;pointer-events:none;z-index:4}
 body.pastas-list .lf .ph .vet-wrap.busy .ia-ring{display:block}
 body.pastas-list .lf .ph .vet-wrap.busy .vet-b{cursor:progress;border-color:#2f8cff}
+
+/* v18r: avisos longos do botão VET (pasta Enviados WhatsApp + CorelDRAW) */
+.toast{max-width:min(92vw,560px);text-align:center;line-height:1.35}
+
+/* v18r: resultados (IA - IMG / IA - SVG) dentro da linha da original; nome longo quebra em até 2 linhas e nunca encosta na barra de modos */
+body.pastas-list .lf .ph .l-txt{gap:2px}
+body.pastas-list .lf .ph .l-txt .pnm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;line-height:1.1;max-height:2.2em}
+body.pastas-list .lf .ph .l-txt .l-desc{line-height:1.15}
+.res{display:none}
+body.pastas-list .lf .ph .res{display:flex;gap:14px;align-items:flex-start;flex:none}
+body.pastas-list .lf .ph .res:empty{display:none}
+.res-s{display:flex;flex-direction:column;align-items:center;gap:3px;width:58px}
+.res-l{font:800 9.5px/1 Nunito,sans-serif;letter-spacing:.3px;color:#b6c1d1;white-space:nowrap;text-transform:none}
+.res-t{position:relative;width:48px;height:48px;border-radius:8px;border:1.5px solid rgba(47,140,255,.75);background:#161d2b;overflow:hidden;cursor:zoom-in;flex:none;box-shadow:0 0 8px rgba(40,130,255,.3)}
+.res-t img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.res-t.run{border-style:dashed;cursor:progress;box-shadow:none;background:rgba(255,255,255,.04)}
+.res-spin{position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.28);border-top-color:#fff;animation:iaspin .8s linear infinite}
+.res-t:not(.run) .res-spin{background:rgba(0,0,0,.35);box-shadow:0 0 0 20px rgba(0,0,0,.35)}
+.res-n{position:absolute;right:2px;bottom:2px;padding:1px 4px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff;font:800 9px/1.2 Nunito,sans-serif;cursor:pointer}
+.res-d{width:24px;height:24px;padding:0;display:grid;place-items:center;border-radius:7px;border:1.5px solid #2f8cff;background:linear-gradient(180deg,rgba(30,38,54,.96),rgba(16,21,32,.96));color:#dfe8f5;cursor:pointer;box-shadow:0 0 8px rgba(40,130,255,.35)}
+.res-d:hover:not([disabled]){background:rgba(255,255,255,.12);color:#fff}
+.res-d[disabled]{opacity:.35;cursor:default;box-shadow:none}
+@media (min-width:901px){
+ body.pastas-list .lf .ph .l-txt{flex:0 1 clamp(150px,24%,310px);min-width:110px;max-width:none}
+ body.pastas-list .lf .ph .mbar{position:static;transform:none;order:3;flex:none;margin:0}
+ body.pastas-list .lf .ph .res{order:4}
+ body.pastas-list .lf .ph .l-meta{order:6;flex:none}
+}
+@media (max-width:900px){
+ body.pastas-list .lf .ph .res{order:9;flex:0 0 calc(100% - 74px);margin:10px 0 0 74px}
+}
