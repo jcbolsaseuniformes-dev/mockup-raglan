@@ -282,9 +282,15 @@ if(store.lan){/* v18i: aviso discreto quando o PC não responde / importação d
 const root=document.getElementById('pastas');let cur=null,lastView=undefined;
 // v12: split view — left 80% folders/photos, right 20% "Fila de impressão"
 const main=$(`<div class="p-main"></div>`);const qp=$(`<aside class="p-queue" aria-label="Fila de impressão"></aside>`);
-const left=$(`<div class="p-left"></div>`);const chatEl=$(`<section class="chat glass" aria-label="Chat"></section>`);left.append(main,chatEl);const ordEl=$(`<aside class="p-orders" aria-label="Pedidos dos clientes"></aside>`);root.append(ordEl,left,qp);const closedNotes=new Set(JSON.parse(sessionStorage.getItem('raglan-notes-closed')||'[]'));const saveClosed=()=>sessionStorage.setItem('raglan-notes-closed',JSON.stringify([...closedNotes]));let drag=null;
+const left=$(`<div class="p-left"></div>`);const chatEl=$(`<section class="chat glass" aria-label="Chat"></section>`);left.append(main,chatEl);const ordEl=$(`<aside class="p-orders" aria-label="Pedidos dos clientes"></aside>`);root.append(ordEl,left,qp);const closedNotes=new Set(JSON.parse(sessionStorage.getItem('raglan-notes-closed')||'[]'));const saveClosed=()=>sessionStorage.setItem('raglan-notes-closed',JSON.stringify([...closedNotes]));const listNotesOpen=new Set();let drag=null;
 const trash=document.getElementById('trash');
 
+function msTime(t){return t&&t.toMillis?t.toMillis():t&&t.seconds?t.seconds*1000:typeof t==='number'?t:0}
+function fmtDate(t){const m=msTime(t);if(!m)return'—';const o=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(m)).map(x=>[x.type,x.value]));return`${o.day}-${o.month}-${o.year}`}
+function fmtSize(n){if(n==null||n==='')return'—';n=Number(n);if(!Number.isFinite(n)||n<=0)return'—';if(n<1024)return Math.round(n)+' B';if(n<1048576){const k=n/1024;return(k<10?k.toFixed(1):String(Math.round(k))).replace('.',',')+' KB'}return(n/1048576).toFixed(1).replace('.',',')+' MB'}
+function photoSize(p){if(p&&Number(p.size)>0)return Number(p.size);if(p&&p.blob&&p.blob.size>0)return p.blob.size;return null}
+function listDesc(p,note){const n=String(note!=null?note:(p&&p.note)||'').split('\n').map(s=>s.trim()).filter(Boolean)[0];if(n)return n;const nm=String((p&&p.name)||''),ext=(nm.split('.').pop()||'').toLowerCase();if(['jpg','jpeg','png','webp','gif','bmp','svg','tif','tiff'].includes(ext))return ext==='jpg'||ext==='jpeg'?'JPEG':ext.toUpperCase();return'Imagem'}
+function listMeta(t,sz){return`<div class="l-meta"><span class="l-date">${fmtDate(t)}</span><span class="l-size">${fmtSize(sz)}</span></div>`}
 function go(id){cur=id||null;location.hash=cur?'#/pastas/'+cur:'#/pastas'}
 function render(){
  if(cur&&!store.folder(cur))cur=null;
@@ -301,33 +307,33 @@ function render(){
  main.append(head);
  const grid=$(`<div class="p-grid"></div>`);main.append(grid);
 main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/* v13: no Fila de impressão on the root screen */
- if(!inHist){const nt=$(`<div class="new-wrap"><div class="new-tile" title="Nova pasta">${PLUS}</div><div class="nm">Nova pasta</div></div>`);nt.querySelector('.new-tile').onclick=newFolder;grid.append(nt);
- if(cur&&!inHist){const up=$(`<div class="new-wrap"><div class="up-tile" title="Enviar fotos">${UPLOAD}</div><div class="nm">Enviar fotos</div></div>`);up.querySelector('.up-tile').onclick=()=>fileIn.click();grid.append(up)}}
+ if(!inHist){const nt=$(`<div class="new-wrap"><div class="new-tile" title="Nova pasta">${PLUS}</div><div class="l-txt"><div class="nm">Nova pasta</div><div class="l-desc">Criar uma pasta nova</div></div></div>`);nt.onclick=e=>{e.stopPropagation();newFolder()};grid.append(nt);
+ if(cur&&!inHist){const up=$(`<div class="new-wrap"><div class="up-tile" title="Enviar fotos">${UPLOAD}</div><div class="l-txt"><div class="nm">Enviar fotos</div><div class="l-desc">Enviar imagens para esta pasta</div></div></div>`);up.onclick=e=>{e.stopPropagation();fileIn.click()};grid.append(up)}}
  if(inHist)grid.append($(`<div class="hist-note">${HIST_SVG}<div><b>Histórico</b><span>Fotos enviadas para a Fila de impressão. Arraste um item da fila de volta para a tela principal para restaurá-lo.</span></div></div>`));
  const curF=store.folder(cur);
  if(curF?.isOrder){head.append(Object.assign($(`<button class="zip-btn" title="Baixar todos os arquivos do pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Baixar tudo (.zip)</button>`),{onclick:()=>zipOrder(cur)}));
-  for(const fl of curF.files||[]){const t=$(`<div class="tile file-t" title="${esc(fl.name)}">${fl.name.endsWith('.csv')?CSV_IC:TXT_IC}<div class="nm">${esc(fl.name)}</div><div class="sub">${fl.name.endsWith('.csv')?'Planilha do pedido':'Informações'}</div></div>`);t.onclick=()=>viewFile(fl);grid.append(t)}}
+  for(const fl of curF.files||[]){const t=$(`<div class="tile file-t" title="${esc(fl.name)}">${fl.name.endsWith('.csv')?CSV_IC:TXT_IC}<div class="l-txt"><div class="nm">${esc(fl.name)}</div><div class="sub">${fl.name.endsWith('.csv')?'Planilha do pedido':'Informações'}</div></div>${listMeta(fl.createdAt||curF.createdAt,fl.size)}</div>`);t.onclick=()=>viewFile(fl);grid.append(t)}}
  renderOrders();
  for(const f of [...store.folders(cur)].filter(f=>cur||!f.isOrder).sort((a,b)=>(b.isHistory?1:0)-(a.isHistory?1:0))){const n=store.counts(f.id);
-  if(f.isHistory){const t=$(`<div class="tile hist" data-folder="${f.id}" title="Histórico — fotos enviadas para a fila">${HIST_SVG}<div class="nm">Histórico</div><div class="sub">${n.photos} foto${n.photos===1?'':'s'}</div></div>`);t.onclick=()=>{if(!editing)go(f.id)};grid.append(t);continue}
+  if(f.isHistory){const t=$(`<div class="tile hist" data-folder="${f.id}" title="Histórico — fotos enviadas para a fila">${HIST_SVG}<div class="l-txt"><div class="nm">Histórico</div><div class="sub">${n.photos} foto${n.photos===1?'':'s'}</div></div>${listMeta(f.createdAt)}</div>`);t.onclick=()=>{if(!editing)go(f.id)};grid.append(t);continue}
   const hn=store.hist(f.id)?store.photos(store.histId(f.id)).length:0;
-  const t=$(`<div class="tile" draggable="true" data-folder="${f.id}" title="${esc(f.name)}">${FOLDER_SVG}<div class="nm">${esc(f.name)}</div><div class="sub">${n.photos} foto${n.photos===1?'':'s'}${n.folders?` · ${n.folders} pasta${n.folders===1?'':'s'}`:''}${hn?`<br><small>${hn} no histórico</small>`:''}</div></div>`);
+  const t=$(`<div class="tile" draggable="true" data-folder="${f.id}" title="${esc(f.name)}">${FOLDER_SVG}<div class="l-txt"><div class="nm">${esc(f.name)}</div><div class="sub">${n.photos} foto${n.photos===1?'':'s'}${n.folders?` · ${n.folders} pasta${n.folders===1?'':'s'}`:''}${hn?` · ${hn} no histórico`:''}</div></div>${listMeta(f.createdAt)}</div>`);
   t.onclick=()=>{if(!editing)go(f.id)};dragSource(t,{type:'folder',id:f.id});dropTarget(t,f.id);grid.append(t)}
  // v12: display-only grouping by technique (DTF, Bordado, Serigrafia, Sublimação, then none); newest first inside each group (groupedAt || createdAt)
  const gi=p=>{const on=techOf(p);const i=TECH.findIndex(t=>on.includes(t.k));return i<0?TECH.length:i};
  const tk=p=>p.groupedAt||p.createdAt||0;const sorted=store.photos(cur).map((p,i)=>({p,i,g:gi(p)})).sort((a,b)=>a.g-b.g||tk(b.p)-tk(a.p)||b.i-a.i);const anyG=sorted.some(x=>x.g<TECH.length);let lastG=-1;
- for(const {p,g} of sorted){const open=!closedNotes.has(p.id);const grpLbl=anyG&&g!==lastG?(g<TECH.length?`<span class="grp-lbl" style="--tc:${TECH[g].c}"><i></i>${TECH[g].n}</span>`:`<span class="grp-lbl none"><i></i>Sem técnica</span>`):'';lastG=g;
+ for(const {p,g} of sorted){const open=document.body.classList.contains('pastas-list')?listNotesOpen.has(p.id):!closedNotes.has(p.id);const grpLbl=anyG&&g!==lastG?(g<TECH.length?`<span class="grp-lbl" style="--tc:${TECH[g].c}"><i></i>${TECH[g].n}</span>`:`<span class="grp-lbl none"><i></i>Sem técnica</span>`):'';lastG=g;
   const e=$(`<div class="ph${grpLbl?' grp-start':''}" style="--gc:${g<TECH.length?TECH[g].c:'rgba(255,255,255,.18)'}" draggable="true" data-photo="${p.id}">${grpLbl}${techBar(p)}<div class="frame"><img alt="" loading="lazy" decoding="async" src="${store.photoURL(p)}"></div><button class="plus${open?' open':''}${p.note?' has':''}" title="Anotações (clique duplo para ampliar)">+</button><button class="aic" title="Conversar com o ChatGPT / Grok sobre esta imagem" aria-label="Chat com IA">${AIC_IC}</button>${relBtn(p.id)}
-   <div class="pnm" title="${esc(dispName(p))}">${esc(dispName(p))}</div><div class="note${open?' open':''}"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div>`);
+   <div class="l-txt"><div class="pnm" title="${esc(dispName(p))}">${esc(dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<div class="note${open?' open':''}"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div>`);
   e.querySelector('.frame').onclick=()=>{if(!editing)lightbox(p.id)};
   const pl=e.querySelector('.plus'),nb=e.querySelector('.note'),ta=e.querySelector('textarea'),sv=e.querySelector('.saved');
-  const toggleNote=()=>{const o=closedNotes.has(p.id);o?closedNotes.delete(p.id):closedNotes.add(p.id);saveClosed();nb.classList.toggle('open',o);pl.classList.toggle('open',o);if(o)setTimeout(()=>ta.focus(),200)};
+  const toggleNote=()=>{let o;if(document.body.classList.contains('pastas-list')){if(listNotesOpen.has(p.id))listNotesOpen.delete(p.id);else listNotesOpen.add(p.id);o=listNotesOpen.has(p.id)}else{o=closedNotes.has(p.id);o?closedNotes.delete(p.id):closedNotes.add(p.id);saveClosed()}nb.classList.toggle('open',o);pl.classList.toggle('open',o);if(o)setTimeout(()=>ta.focus(),200)};
   /* single click toggles (delayed so a double click/tap does not also toggle); double click/tap opens the large note window */
   pl.onclick=ev=>{ev.stopPropagation();dblTap(pl,toggleNote,()=>noteBig(p.id))};pl.draggable=false;
   {const ai=e.querySelector('.aic');ai.draggable=false;ai.onclick=ev=>{ev.stopPropagation();openAI(p)}}/* v18: chat IA do cartão (separado do chat principal) */
   const nbk=e.querySelector('.nback');ta.addEventListener('scroll',()=>{nbk.scrollTop=ta.scrollTop});
   ta.addEventListener('click',()=>ackNoteLine(p.id,ta));
-  let tm;ta.oninput=()=>{paintNote(p.id,ta,nbk);sv.textContent='…';clearTimeout(tm);tm=setTimeout(async()=>{await store.updateNote(p.id,ta.value);pl.classList.toggle('has',!!ta.value);sv.textContent='Salvo ✓'},400)};
+  let tm;ta.oninput=()=>{const ld=e.querySelector('.l-desc');if(ld)ld.textContent=listDesc(p,ta.value);paintNote(p.id,ta,nbk);sv.textContent='…';clearTimeout(tm);tm=setTimeout(async()=>{await store.updateNote(p.id,ta.value);pl.classList.toggle('has',!!ta.value);sv.textContent='Salvo ✓'},400)};
   ta.draggable=false;ta.addEventListener('dragstart',ev=>ev.stopPropagation());
   e.querySelectorAll('.tech button').forEach(b=>{b.draggable=false;b.onclick=async ev=>{ev.stopPropagation();const k=b.dataset.t;const gk=p.id+'|'+k;
    if(b.classList.contains('unseen')){markSeen(p.id,'tech_'+k);techGrace.set(gk,Date.now()+800);return}
@@ -496,14 +502,18 @@ const cp1000=t=>Array.from(String(t||'')).slice(0,1000).join('');/* count by cod
 const EMOJI_ONLY=/^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\p{Emoji_Modifier}|\u200D(?:\p{Extended_Pictographic})\uFE0F?)*\s*){1,3}$/u;
 const chatId=localStorage.getItem(CHAT_ID_KEY)||CLIENT_ID;
 let chatKey=null,chatMsgs=[];
-chatEl.innerHTML=`<div class="c-grip" title="Arraste para redimensionar" aria-hidden="true"><i></i></div><div class="c-head" role="button" tabindex="0"><svg class="c-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/></svg><b>Chat</b><span class="c-where"></span><span class="c-badge" hidden></span><button class="c-me" title="Alterar seu nome"></button><span class="c-chev" title="Minimizar"></span></div>
+chatEl.innerHTML=`<div class="c-grip" title="Arraste para redimensionar" aria-hidden="true"><i></i></div><button type="button" class="c-min" title="Minimizar o chat" aria-label="Minimizar o chat" aria-expanded="true"><i></i></button><div class="c-head" role="button" tabindex="0"><svg class="c-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/></svg><b>Chat</b><span class="c-where"></span><span class="c-badge" hidden></span><button class="c-me" title="Alterar seu nome"></button><span class="c-chev" title="Minimizar"></span></div>
  <div class="c-body"><div class="c-list" aria-live="polite"></div><div class="c-pend" hidden></div><form class="c-form"><button class="c-emo" type="button" title="Emojis" aria-label="Emojis">😊</button><button class="c-attb" type="button" title="Anexar imagem" aria-label="Anexar imagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button><input class="c-in" maxlength="2000" placeholder="Escreva uma mensagem…" autocomplete="off"><button class="c-send" type="submit" title="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></button></form></div>`;
 const cList=chatEl.querySelector('.c-list'),cIn=chatEl.querySelector('.c-in'),cMe=chatEl.querySelector('.c-me'),cBadge=chatEl.querySelector('.c-badge');
 const cKey=matchMedia('(max-width:900px)').matches?'raglan-chat-collapsed-m':'raglan-chat-collapsed';
 chatEl.classList.toggle('collapsed',(localStorage.getItem(cKey)??(matchMedia('(max-width:900px)').matches?'1':'0'))==='1');
 let unread=0;
-function setCollapsed(c){chatEl.classList.toggle('collapsed',c);if(!c&&matchMedia('(max-width:900px)').matches)qp.classList.add('collapsed');/* v13: phone drawers are exclusive */localStorage.setItem(cKey,c?'1':'0');if(!c){unread=0;cBadge.hidden=true;cList.scrollTop=cList.scrollHeight;cIn.focus({preventScroll:true})}}
-chatEl.querySelector('.c-head').onclick=e=>{if(e.target.closest('.c-me'))return;setCollapsed(!chatEl.classList.contains('collapsed'))};
+function paintMin(){const b=chatEl.querySelector('.c-min');if(!b)return;const c=chatEl.classList.contains('collapsed');b.title=c?'Mostrar o chat':'Minimizar o chat';b.setAttribute('aria-label',b.title);b.setAttribute('aria-expanded',String(!c))}
+function setCollapsed(c){chatEl.classList.toggle('collapsed',c);if(!c&&matchMedia('(max-width:900px)').matches)qp.classList.add('collapsed');/* v13: phone drawers are exclusive */localStorage.setItem(cKey,c?'1':'0');paintMin();if(!c){unread=0;cBadge.hidden=true;cList.scrollTop=cList.scrollHeight;cIn.focus({preventScroll:true})}}
+paintMin();
+chatEl.querySelector('.c-min').onclick=e=>{e.preventDefault();e.stopPropagation();setCollapsed(!chatEl.classList.contains('collapsed'))};
+chatEl.querySelector('.c-min').onpointerdown=e=>e.stopPropagation();
+chatEl.querySelector('.c-head').onclick=e=>{if(e.target.closest('.c-me,.c-min'))return;setCollapsed(!chatEl.classList.contains('collapsed'))};
 chatEl.querySelector('.c-head').onkeydown=e=>{if(e.key==='Enter'&&e.target===e.currentTarget)setCollapsed(!chatEl.classList.contains('collapsed'))};
 function meName(){return localStorage.getItem(CHAT_ME_KEY)||''}
 function paintMe(){const n=meName();cMe.textContent=n?n:'';cMe.hidden=!n}paintMe();
@@ -633,6 +643,12 @@ const eyeBtn=document.getElementById('eyeBtn');
 function setHideUnseen(hide){document.body.classList.toggle('hide-unseen',hide);if(!eyeBtn)return;eyeBtn.classList.toggle('off',hide);eyeBtn.setAttribute('aria-pressed',String(hide));eyeBtn.title=hide?'Mostrar alterações':'Parar de piscar';eyeBtn.setAttribute('aria-label',eyeBtn.title)}
 setHideUnseen(localStorage.getItem(HIDE_U_KEY)==='1');
 eyeBtn?.addEventListener('click',()=>{const hide=!document.body.classList.contains('hide-unseen');localStorage.setItem(HIDE_U_KEY,hide?'1':'0');setHideUnseen(hide)});
+/* v18k: list/icon view, remembered per device */
+const VIEW_KEY='raglan-pastas-list';
+const viewBtn=document.getElementById('viewBtn');
+function setListView(on){const prev=document.body.classList.contains('pastas-list');document.body.classList.toggle('pastas-list',on);if(viewBtn){viewBtn.classList.toggle('on',on);viewBtn.setAttribute('aria-pressed',String(on));viewBtn.title=on?'Ver como ícones':'Ver como lista';viewBtn.setAttribute('aria-label',viewBtn.title)}if(prev!==on&&typeof lastView!=='undefined'&&lastView!==undefined)try{render()}catch(e){}try{if(typeof placeRel==='function'&&relOpen)placeRel()}catch(e){}}
+setListView(localStorage.getItem(VIEW_KEY)==='1');
+viewBtn?.addEventListener('click',()=>{const on=!document.body.classList.contains('pastas-list');localStorage.setItem(VIEW_KEY,on?'1':'0');setListView(on)});
 
 // ---------- v12: print techniques (DTF, Bordado, Serigrafia, Sublimação) ----------
 const TI=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;

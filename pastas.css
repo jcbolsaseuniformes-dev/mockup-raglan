@@ -69,6 +69,14 @@ body.pastas-on #eyeBtn{display:flex}
 #eyeBtn.off .eye-off{display:block}
 #eyeBtn.off .eye-slash{stroke:#ef6b6b}
 #eyeBtn svg{display:block;flex:none}
+/* v18k: list/icon view toggle — same column, directly above the eye */
+#viewBtn{position:fixed;left:22px;bottom:132px;width:46px;height:46px;border-radius:50%;display:none;align-items:center;justify-content:center;color:#8b97a8;z-index:30;padding:0;cursor:pointer;
+ background:rgba(20,26,38,.55);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(10px);transition:.15s;-webkit-tap-highlight-color:transparent}
+body.pastas-on #viewBtn{display:flex}
+#viewBtn:hover{color:#dfe6f0;border-color:rgba(90,166,255,.45)}
+#viewBtn.on{color:#fff;border-color:rgba(90,166,255,.75);background:linear-gradient(180deg,#2f8cff,#1767e6);box-shadow:0 0 14px rgba(40,130,255,.45)}
+#viewBtn.on:hover{color:#fff;border-color:#7db8ff}
+#viewBtn svg{display:block;flex:none}
 /* modal */
 .m-back{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
  background:radial-gradient(ellipse at center,rgba(0,0,0,.45) 0%,rgba(0,0,0,.78) 100%);animation:fade .15s}
@@ -117,6 +125,7 @@ body.pastas-on #eyeBtn{display:flex}
  .m-btn{height:42px}
  #trash{width:52px;height:52px;left:14px;bottom:calc(16px + env(safe-area-inset-bottom))}
  #eyeBtn{width:52px;height:52px;left:14px;bottom:calc(78px + env(safe-area-inset-bottom))}
+ #viewBtn{width:52px;height:52px;left:14px;bottom:calc(140px + env(safe-area-inset-bottom))}
  .lb img{max-width:94vw;max-height:72vh}
 }
 
@@ -784,3 +793,74 @@ body.aic-open{overflow:hidden}
 .lan-bar{position:fixed;left:50%;transform:translateX(-50%);top:60px;z-index:60;padding:7px 14px;border-radius:10px;font-size:12.5px;background:rgba(30,40,60,.92);color:#cfe0f5;border:1px solid rgba(120,170,240,.35);box-shadow:0 6px 18px rgba(0,0,0,.4);max-width:92vw;text-align:center}
 .lan-bar.off{background:rgba(90,30,30,.92);border-color:rgba(255,120,120,.45);color:#ffd9d9}
 @media (max-width:900px){.lan-bar{top:auto;bottom:calc(var(--qh,0px) + 74px)}}
+
+/* ===== v18k: list view (Windows-like details) + discreet chat minimize triangle ===== */
+.l-desc,.l-meta{display:none}
+.c-min{position:absolute;left:50%;top:0;transform:translate(-50%,-40%);width:28px;height:16px;padding:0;border:0;background:transparent;cursor:pointer;z-index:6;display:flex;align-items:center;justify-content:center;opacity:.4;border-radius:8px;-webkit-tap-highlight-color:transparent}
+.c-min i{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #9fb3cc;border-bottom:0;transition:opacity .15s}
+.c-min:hover{opacity:.95;background:rgba(255,255,255,.06)}
+.c-min:hover i{border-top-color:#e8edf5}
+.chat.collapsed .c-min{transform:translate(-50%,-30%);opacity:.55}
+.chat.collapsed .c-min i{border-top:0;border-bottom:6px solid #9fb3cc}
+.chat.collapsed .c-min:hover i{border-bottom-color:#e8edf5}
+@media (max-width:900px){.c-min{width:36px;height:20px;opacity:.55}.c-min i{border-left-width:6px;border-right-width:6px;border-top-width:7px}.chat.collapsed .c-min i{border-bottom-width:7px}}
+body.pastas-on .toast{bottom:252px}
+@media (max-width:900px){body.pastas-on .toast{bottom:calc(188px + env(safe-area-inset-bottom))}}
+
+body.pastas-list .p-left .p-main{display:flex;flex-direction:column}
+body.pastas-list .p-grid{display:flex;flex-direction:column;gap:0;align-items:stretch;justify-items:stretch;padding:6px 0;margin:8px 16px 12px;background:rgba(10,14,22,.55);border:1px solid rgba(160,190,230,.12);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04);min-height:calc(100% - 70px);overflow:auto}
+body.pastas-list .p-empty{padding:16px 18px;color:#8b97a8}
+body.pastas-list .hist-note{margin:8px 12px;grid-column:auto}
+body.pastas-list .new-wrap,body.pastas-list .tile,body.pastas-list .ph{width:auto;max-width:none;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:9px 14px;margin:0;border-radius:0;border:0;border-bottom:1px solid rgba(255,255,255,.06);box-sizing:border-box}
+body.pastas-list .new-wrap:last-child,body.pastas-list .tile:last-child,body.pastas-list .ph:last-child,body.pastas-list .p-empty:last-child{border-bottom:0}
+body.pastas-list .new-wrap:hover,body.pastas-list .tile:hover{background:rgba(255,255,255,.04)}
+body.pastas-list .tile.drop{background:rgba(47,140,255,.16);border-color:transparent;box-shadow:inset 3px 0 0 #5aa6ff}
+body.pastas-list .folder-ic{width:40px;height:32px;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+body.pastas-list .new-tile,body.pastas-list .up-tile{width:40px;height:40px;margin:0;flex:none;border-radius:9px}
+body.pastas-list .new-tile svg,body.pastas-list .up-tile svg{width:20px;height:20px}
+body.pastas-list .l-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;align-items:flex-start}
+body.pastas-list .tile .nm,body.pastas-list .new-wrap .nm,body.pastas-list .ph .pnm{text-align:left;max-width:none;width:auto;margin:0;font-size:13.5px;font-weight:700;color:#e8edf5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pastas-list .tile .sub,body.pastas-list .l-desc{display:block;font-size:12px;font-weight:400;color:#8b97a8;margin:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+body.pastas-list .l-meta{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;flex:none;gap:1px;min-width:7.5em;text-align:right;color:#8b97a8;font-size:12px;white-space:nowrap;margin-left:auto}
+body.pastas-list .l-meta .l-date{color:#c5cedb;font-weight:600}
+body.pastas-list .l-meta .l-size{font-size:11px}
+body.pastas-list .tile .ren,body.pastas-list .ph .ren{width:100%;max-width:320px;text-align:left}
+body.pastas-list .ph{display:flex;flex-wrap:wrap;padding-top:9px;align-items:center}
+body.pastas-list .ph .frame{width:40px;height:40px;border-radius:8px;border-width:1.5px;box-shadow:0 0 8px rgba(40,130,255,.25);flex:none}
+body.pastas-list .ph .plus,body.pastas-list .ph .aic,body.pastas-list .ph .rel{position:static;top:auto;left:auto;transform:none;width:26px;height:26px;flex:none;margin:0;z-index:2}
+body.pastas-list .ph .plus{font-size:16px;line-height:22px}
+body.pastas-list .ph .plus.open{transform:rotate(45deg)}
+body.pastas-list .ph .aic{width:28px;height:28px}
+body.pastas-list .ph .aic svg{width:28px;height:28px}
+body.pastas-list .ph .aic:hover{transform:scale(1.1)}
+body.pastas-list .ph .rel svg{width:13px;height:13px}
+body.pastas-list .ph .tech{position:static;transform:none;width:auto;height:24px;flex:none;margin:0}
+body.pastas-list .ph .tech button svg{width:13px;height:13px}
+body.pastas-list .ph .note{width:100%;flex-basis:100%;order:20;margin-top:0}
+body.pastas-list .ph .note.open{max-height:160px;margin-top:4px;margin-bottom:4px}
+body.pastas-list .ph .grp-lbl{position:static;flex-basis:100%;order:-1;padding:8px 0 2px;font-size:11px;top:auto;left:auto}
+body.pastas-list .ph.grp-start{padding-top:4px}
+body.pastas-list .ph.grp-start::before{display:none}
+body.pastas-list .ph .l-txt{order:1}
+body.pastas-list .ph .plus{order:2}
+body.pastas-list .ph .aic{order:3}
+body.pastas-list .ph .rel{order:4}
+body.pastas-list .ph .tech{order:5}
+body.pastas-list .ph .l-meta{order:6}
+@media (max-width:900px){
+ body.pastas-list .p-grid{margin:8px 10px 12px;padding:4px 0 8px;grid-template-columns:none}
+ body.pastas-list .new-wrap,body.pastas-list .tile,body.pastas-list .ph{width:auto;padding:10px 12px}
+ body.pastas-list .folder-ic{width:36px;height:29px}
+ body.pastas-list .new-tile,body.pastas-list .up-tile{width:36px;height:36px;margin:0}
+ body.pastas-list .ph .frame{width:40px;height:40px}
+ body.pastas-list .ph .plus,body.pastas-list .ph .rel{width:32px;height:32px}
+ body.pastas-list .ph .aic,body.pastas-list .ph .aic svg{width:34px;height:34px}
+ body.pastas-list .ph .pnm,body.pastas-list .tile .nm,body.pastas-list .new-wrap .nm{width:auto;font-size:13.5px}
+ body.pastas-list .l-meta{min-width:6.5em;font-size:11px}
+ body.pastas-list .ph .tech{height:28px}
+ body.pastas-list .p-grid{padding-bottom:8px}
+}
+@media (max-width:600px){
+ body.pastas-list .ph .tech{flex-basis:100%;order:15;width:100%;margin-top:4px}
+ body.pastas-list .l-meta{min-width:0}
+}
