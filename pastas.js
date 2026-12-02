@@ -129,7 +129,7 @@ class FirebaseStore extends BaseStore{
   if(this.opts.anonymousAuth){const au=await import(B+'firebase-auth.js');await au.signInAnonymously(au.getAuth(app))}
   this.db=fs.getFirestore(app)}const fs=this.fs;{const emu=localStorage.getItem('raglan-emu');if(emu){const[h,pt]=emu.split(':');fs.connectFirestoreEmulator(this.db,h,+pt)}}/* v17: tests only */const pre=this.opts.prefix||'';this.cf=pre+'folders';this.cp=pre+'photos';this.cd=pre+'photoData';this.cr=pre+'relatedPhotos';this.cq=pre+'printQueue';
   const listen=(col,map)=>new Promise(res=>{let first=true;fs.onSnapshot(fs.collection(this.db,col),snap=>{let onlyNotes=true;
-   snap.docChanges().forEach(ch=>{const d={id:ch.doc.id,...ch.doc.data()};if(ch.type==='removed'){map.delete(d.id);this.full.delete(d.id);onlyNotes=false}else{const old=map.get(d.id);if(!old||Object.keys(d).some(k=>k!=='note'&&d[k]!==old[k]))onlyNotes=false;map.set(d.id,d)}});
+   snap.docChanges().forEach(ch=>{const d={id:ch.doc.id,...ch.doc.data()};if(ch.type==='removed'){map.delete(d.id);this.full.delete(d.id);onlyNotes=false}else{const old=map.get(d.id);{const h=this._specHold&&this._specHold.get(d.id);if(h&&h>Date.now()&&old&&old.spec!==undefined)d.spec=old.spec}if(!old||Object.keys(d).some(k=>k!=='note'&&d[k]!==old[k]))onlyNotes=false;map.set(d.id,d)}});
    if(first){first=false;res()}else this.emit(onlyNotes?'remote-note':'data')},err=>{console.warn('Firebase:',err.message);this._lerr=true;res()})});
   await Promise.all([listen(this.cf,this.f),listen(this.cp,this.p),listen(this.cr,this.r),listen(this.cq,this.q)]);
   /* v15: printer state published by hosonsoft-sync (read-only here). Doc id overridable for tests via localStorage. */
@@ -214,7 +214,7 @@ class FirebaseStore extends BaseStore{
  async reorderQueue(id,order){const x=this.q.get(id);if(x&&x.order===order)return;if(x){this.q.set(id,{...x,order});this.emit()}await this.fs.updateDoc(this._d(this.cq,id),{order})}/* v16: reorder is not a tracked modification (no glow) */
  async dequeue(id){await this.fs.deleteDoc(this._d(this.cq,id))}
  async setQueueStatus(id,status){const x=this.q.get(id);if(!x||(x.status||'fila')===status)return;this.q.set(id,{...x,status});this.emit();await this.fs.updateDoc(this._d(this.cq,id),{status})}/* status is not a tracked modification: no mods.* write, no glow */
- async setSpec(id,spec){const x=this.p.get(id);if(x)this.p.set(id,{...x,spec});await this.fs.updateDoc(this._d(this.cp,id),{spec})}/* v18n: só o campo 'spec' */
+ async setSpec(id,spec){const x=this.p.get(id);(this._specHold=this._specHold||new Map()).set(id,Date.now()+6000);if(x)this.p.set(id,{...x,spec});try{await this.fs.updateDoc(this._d(this.cp,id),{spec})}finally{this._specHold.set(id,Date.now()+1800)}}/* v18o: enquanto salvo, o eco antigo do servidor não sobrescreve o que está na tela *//* v18n: só o campo 'spec' */
  async addPhoto(folderId,blob,name='',size=0){const id=uid();const [data,thumb]=await Promise.all([fitDataURL(blob),encodeJPEG(blob,300,.7)]);
   await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data);
   const x={folderId,name,note:'',createdAt:Date.now(),thumb};const sz=Number(size)>0?Number(size):(blob&&blob.size)||0;if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
@@ -222,7 +222,7 @@ class FirebaseStore extends BaseStore{
   for(const l of noteLines(note)){const h=lineHash(l);nm[h]=old.has(l)&&om[h]?om[h]:this._M()}
   this.p.set(id,{...x,note,noteMods:nm});await this.fs.updateDoc(this._d(this.cp,id),{note,noteMods:nm})}
  // v12: optional field on existing photo docs; updateDoc touches ONLY 'techniques'
- async setTechniques(id,techniques,groupedAt){const u={techniques};if(groupedAt)u.groupedAt=groupedAt;const x=this.p.get(id);const before=Array.isArray(x?.techniques)?x.techniques:[];const ch=['dtf','bordado','serigrafia','sublimacao'].filter(k=>before.includes(k)!==techniques.includes(k)).map(k=>'tech_'+k);if(!ch.length)return;
+ async setTechniques(id,techniques,groupedAt){const u={techniques};if(groupedAt)u.groupedAt=groupedAt;const x=this.p.get(id);const before=Array.isArray(x?.techniques)?x.techniques:[];const ch=['dtf','bordado','serigrafia','sublimacao'].filter(k=>before.includes(k)!==techniques.includes(k)).map(k=>'tech_'+k);if(!ch.length&&Array.isArray(x?.techniques))return;
   if(x){this.p.set(id,{...x,...u});this.emit()}await this.fs.updateDoc(this._d(this.cp,id),u)}/* v16: technique change is not a tracked modification (no glow) */
  async movePhoto(id,folderId){await this.fs.updateDoc(this._d(this.cp,id),{folderId,...this._u('image')})}
  async deletePhoto(id){await this._batchDelete([...this._cascadeRefs(id),...this._phRefs(this.p.get(id)||{id})]);this.full.delete(id)}
@@ -296,9 +296,21 @@ function fmtDate(t){const m=msTime(t);if(!m)return'—';const o=Object.fromEntri
 function fmtSize(n){if(n==null||n==='')return'—';n=Number(n);if(!Number.isFinite(n)||n<=0)return'—';if(n<1024)return Math.round(n)+' B';if(n<1048576){const k=n/1024;return(k<10?k.toFixed(1):String(Math.round(k)))+' KB'}return(n/1048576).toFixed(1)+' MB'}
 function photoSize(p){if(p&&Number(p.size)>0)return Number(p.size);if(p&&p.blob&&p.blob.size>0)return p.blob.size;return null}
 function listDesc(p,note){const n=String(note!=null?note:(p&&p.note)||'').split('\n').map(s=>s.trim()).filter(Boolean)[0];if(n)return n;const nm=String((p&&p.name)||''),ext=(nm.split('.').pop()||'').toLowerCase();if(['jpg','jpeg','png','webp','gif','bmp','svg','tif','tiff'].includes(ext))return ext==='jpg'||ext==='jpeg'?'JPEG':ext.toUpperCase();return'Imagem'}
-const listName=p=>(p&&(p.title||p.name))||'Foto';const PF_SZ=['P','M','G','GG','XG','XXG'];const specOf=p=>(p&&p.spec&&typeof p.spec==='object')?p.spec:{};
-function pfHTML(p){const s=specOf(p),tg=(k,l)=>`<div class="pf-r"><span class="pf-l">${l}</span><button type="button" class="pf-t${s[k]?' on':''}" data-k="${k}" role="switch" aria-checked="${s[k]?'true':'false'}" aria-label="${l}"><i></i></button></div>`;
- return`<div class="pform"><div class="pf-r"><span class="pf-l">Quantidade</span><input class="pf-q" type="number" min="0" max="99999" inputmode="numeric" placeholder="0" data-spec="${p.id}" value="${s.qtd!=null&&s.qtd!==''?esc(String(s.qtd)):''}"></div><div class="pf-r"><span class="pf-l">Tamanho</span><div class="pf-sz">${PF_SZ.map(z=>`<button type="button" data-sz="${z}" class="${s.tam===z?'on':''}">${z}</button>`).join('')}</div></div>${tg('frente','Frente')}${tg('costa','Costa')}</div>`}
+const listName=p=>(p&&(p.title||p.name))||'Foto';const PF_SZ=['P','M','G','GG','XG','XXG'];const specFlush=new Set();const specOf=p=>(p&&p.spec&&typeof p.spec==='object')?p.spec:{};
+/* v18o: IA — prompt FIXO (sempre o mesmo). EDITE SÓ AQUI. Enquanto for o texto provisório abaixo, o botão IA fica escondido para a equipe. */
+const IA_FIXED_PROMPT='[PROMPT FIXO DA IA — A DEFINIR]';
+const IA_READY=()=>!/^\[PROMPT/.test(IA_FIXED_PROMPT)||localStorage.getItem('raglan-ia-preview')==='1';
+/* v18o: Descrição = tabela como a do pedido da 1ª aba. spec = {v:2,rows:[{q,nome,num,tam}],frente,costa}. O spec do v18n ({qtd,tam,frente,costa}) vira a 1ª linha. */
+function specRows(p){const s=specOf(p);if(Array.isArray(s.rows)&&s.rows.length)return s.rows.map(r=>({q:Math.max(1,parseInt(r&&r.q,10)||1),nome:String((r&&r.nome)||''),num:String((r&&r.num)||''),tam:PF_SZ.includes(r&&r.tam)?r.tam:''}));
+ return[{q:Math.max(1,parseInt(s.qtd,10)||1),nome:'',num:'',tam:PF_SZ.includes(s.tam)?s.tam:''}]}
+/* colunas por modo: Tamanho só com Sublimação; Número não aparece só com Bordado; Frente/Costa não aparecem só com Sublimação */
+function modeCols(on){const h=k=>on.includes(k);const onlyBord=h('bordado')&&!h('dtf')&&!h('serigrafia')&&!h('sublimacao');const onlySub=h('sublimacao')&&!h('dtf')&&!h('serigrafia')&&!h('bordado');return{num:!onlyBord,tam:h('sublimacao'),pos:!onlySub}}
+const PT_TRASH='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6"/></svg>';
+function ptRow(r,pid,i){const f=(k,ph,v)=>`<input class="inp" data-sp="${pid}|${i}|${k}" data-k="${k}" placeholder="${ph}" value="${esc(v)}" autocomplete="off">`;
+ return`<tr><td class="n">${i+1}</td><td><div class="step"><button type="button" data-d="-1">−</button><b>${r.q}</b><button type="button" data-d="1">+</button></div></td><td class="c-nome">${f('nome','Nome',r.nome)}</td><td class="c-num">${f('num','Nº',r.num)}</td><td class="c-tam"><select data-sp="${pid}|${i}|tam" data-k="tam"><option value="">Selecione</option>${PF_SZ.map(z=>`<option${r.tam===z?' selected':''}>${z}</option>`).join('')}</select></td><td><button type="button" class="trash" title="Remover">${PT_TRASH}</button></td></tr>`}
+function pfHTML(p){const s=specOf(p),c=modeCols(techOf(p)),rows=specRows(p);
+ const tg=(k,l)=>`<span class="pf-r"><span class="pf-l">${l}</span><button type="button" class="pf-t${s[k]?' on':''}" data-k="${k}" role="switch" aria-checked="${s[k]?'true':'false'}" aria-label="${l}"><i></i></button></span>`;
+ return`<div class="pform"><div class="pt-scroll"><table class="ptb${c.num?'':' no-num'}${c.tam?'':' no-tam'}"><thead><tr><th class="n"></th><th class="c-q">Quantidade</th><th class="c-nome">Nome</th><th class="c-num">Número</th><th class="c-tam">Tamanho</th><th class="c-ac">Ações</th></tr></thead><tbody>${rows.map((r,i)=>ptRow(r,p.id,i)).join('')}</tbody></table></div><button type="button" class="add pt-add">+ Adicionar linha</button><div class="pt-pos"${c.pos?'':' hidden'}>${tg('frente','Frente')}${tg('costa','Costa')}</div></div>`}
 function listMeta(t,sz){return`<div class="l-meta"><span class="l-date">${fmtDate(t)}</span><span class="l-size">${fmtSize(sz)}</span></div>`}
 const LF_CH=d=>`<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const HB_HIST=`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>`;
@@ -314,8 +326,9 @@ function lfMake(f,isCur){const sibs=f.isHistory?[]:lfSibs(f),i=sibs.findIndex(x=
  return el}
 function go(id){cur=id||null;location.hash=cur?'#/pastas/'+cur:'#/pastas'}
 function render(){
+ specFlush.forEach(f=>f());specFlush.clear();/* v18o: salva o que estava sendo digitado na tabela antes de redesenhar */
  if(cur&&!store.folder(cur))cur=null;
- const fa=document.activeElement,fid=fa?.dataset?.note,sel=fid?[fa.selectionStart,fa.selectionEnd]:null,spid=fa?.dataset?.spec;const scroll=main.scrollTop;
+ const fa=document.activeElement,fid=fa?.dataset?.note,sel=fid?[fa.selectionStart,fa.selectionEnd]:null,spid=fa?.dataset?.sp,spsel=spid&&fa.selectionStart!=null?[fa.selectionStart,fa.selectionEnd]:null;const scroll=main.scrollTop;
  const path=store.path(cur);const c=store.counts(cur);if(!cur)c.folders=store.folders(null).filter(f=>!f.isHistory&&!f.isOrder).length;
  const oldR=new Map(),oldEl=new Map();if(!tdrag&&!drag)main.querySelectorAll('.ph[data-photo]').forEach(el=>{oldR.set(el.dataset.photo,el.getBoundingClientRect());oldEl.set(el.dataset.photo,el)});const sameView=lastView===cur;lastView=cur;const inHist=store.isHist(cur);
  main.innerHTML='';const LV=document.body.classList.contains('pastas-list');
@@ -350,7 +363,7 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
  const gi=p=>{const on=techOf(p);const i=TECH.findIndex(t=>on.includes(t.k));return i<0?TECH.length:i};
  const tk=p=>p.groupedAt||p.createdAt||0;const sorted=store.photos(fid).map((p,i)=>({p,i,g:gi(p)})).sort((a,b)=>a.g-b.g||tk(b.p)-tk(a.p)||b.i-a.i);const anyG=sorted.some(x=>x.g<TECH.length);let lastG=-1;
  for(const {p,g} of sorted){const open=document.body.classList.contains('pastas-list')?listNotesOpen.has(p.id):!closedNotes.has(p.id);const grpLbl=anyG&&g!==lastG?(g<TECH.length?`<span class="grp-lbl" style="--tc:${TECH[g].c}"><i></i>${TECH[g].n}</span>`:`<span class="grp-lbl none"><i></i>Sem técnica</span>`):'';lastG=g;
-  const e=$(`<div class="ph${grpLbl?' grp-start':''}" style="--gc:${g<TECH.length?TECH[g].c:'rgba(255,255,255,.18)'}" draggable="true" data-photo="${p.id}">${grpLbl}${techBar(p)}<div class="frame"><img alt="" loading="lazy" decoding="async" src="${store.photoURL(p)}"></div><button class="plus${open?' open':''}${p.note?' has':''}" title="Anotações (clique duplo para ampliar)">+</button><button class="aic" title="Conversar com o ChatGPT / Grok sobre esta imagem" aria-label="Chat com IA">${AIC_IC}</button>${relBtn(p.id)}
+  const e=$(`<div class="ph${grpLbl?' grp-start':''}" style="--gc:${g<TECH.length?TECH[g].c:'rgba(255,255,255,.18)'}" draggable="${LV?'false':'true'}" data-photo="${p.id}">${grpLbl}${techBar(p)}<div class="frame"><img alt="" loading="lazy" decoding="async" src="${store.photoURL(p)}"></div><button class="plus${open?' open':''}${p.note?' has':''}" title="Anotações (clique duplo para ampliar)">+</button><button class="aic" title="Conversar com o ChatGPT / Grok sobre esta imagem" aria-label="Chat com IA">${AIC_IC}</button>${relBtn(p.id)}
    <div class="l-txt"><div class="pnm" title="${esc(LV?listName(p):dispName(p))}">${esc(LV?listName(p):dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<button type="button" class="l-dsc${open?' open':''}"><span>Descrição<i></i></span></button><div class="note${open?' open':''}">${LV?pfHTML(p):''}<div class="ncol"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div></div>`);
   e.querySelector('.frame').onclick=()=>{if(!editing)lightbox(p.id)};
   const ds=e.querySelector('.l-dsc'),pl=e.querySelector('.plus'),nb=e.querySelector('.note'),ta=e.querySelector('textarea'),sv=e.querySelector('.saved');
@@ -362,19 +375,30 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
   ta.addEventListener('click',()=>ackNoteLine(p.id,ta));
   let tm;ta.oninput=()=>{const ld=e.querySelector('.l-desc');if(ld)ld.textContent=listDesc(p,ta.value);paintNote(p.id,ta,nbk);sv.textContent='…';clearTimeout(tm);tm=setTimeout(async()=>{await store.updateNote(p.id,ta.value);pl.classList.toggle('has',!!ta.value);sv.textContent='Salvo ✓'},400)};
   ta.draggable=false;ta.addEventListener('dragstart',ev=>ev.stopPropagation());
-  {const pf=e.querySelector('.pform');if(pf){/* v18n: formulário da Descrição (Quantidade, Tamanho, Frente, Costa) salvo em photo.spec */
-   pf.querySelectorAll('input,button').forEach(x=>x.draggable=false);pf.addEventListener('dragstart',ev=>ev.stopPropagation());pf.addEventListener('click',ev=>ev.stopPropagation());pf.addEventListener('dblclick',ev=>ev.stopPropagation());
-   const save=async u=>{const s={...specOf(store.photo(p.id)||p),...u};sv.textContent='…';try{await store.setSpec(p.id,s);sv.textContent='Salvo ✓'}catch(err){console.warn(err);sv.textContent='Erro ao salvar'}};
-   const q=pf.querySelector('.pf-q');let qt;q.oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{const v=q.value.trim();save({qtd:v===''?null:Math.max(0,Math.min(99999,parseInt(v,10)||0))})},400)};
-   pf.querySelectorAll('.pf-sz button').forEach(b=>b.onclick=()=>{const on=!b.classList.contains('on');pf.querySelectorAll('.pf-sz button').forEach(x=>x.classList.remove('on'));if(on)b.classList.add('on');save({tam:on?b.dataset.sz:null})});
-   pf.querySelectorAll('.pf-t').forEach(b=>b.onclick=()=>{const on=!b.classList.contains('on');b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on));save({[b.dataset.k]:on})})}}
+  {const pf=e.querySelector('.pform');if(pf){/* v18o: tabela da Descrição (igual à do pedido) salva em photo.spec */
+   pf.querySelectorAll('input,button,select').forEach(x=>x.draggable=false);['dragstart','click','dblclick'].forEach(n=>pf.addEventListener(n,ev=>ev.stopPropagation()));
+   const tbd=pf.querySelector('tbody'),tbl=pf.querySelector('.ptb'),pos=pf.querySelector('.pt-pos');
+   const read=()=>({v:2,rows:[...tbd.querySelectorAll('tr')].map(r=>({q:Math.max(1,parseInt(r.querySelector('.step b').textContent,10)||1),nome:r.querySelector('[data-k=nome]').value,num:r.querySelector('[data-k=num]').value,tam:r.querySelector('select').value})),frente:pf.querySelector('.pf-t[data-k=frente]').classList.contains('on'),costa:pf.querySelector('.pf-t[data-k=costa]').classList.contains('on')});
+   let st=0;const saveNow=async()=>{clearTimeout(st);st=0;sv.textContent='…';try{await store.setSpec(p.id,read());sv.textContent='Salvo ✓'}catch(err){console.warn(err);sv.textContent='Erro ao salvar'}};const saveSoon=()=>{clearTimeout(st);sv.textContent='…';st=setTimeout(saveNow,450)};specFlush.add(()=>{if(st)saveNow()});
+   const renum=()=>tbd.querySelectorAll('tr').forEach((r,i)=>{r.firstChild.textContent=i+1;r.querySelectorAll('[data-sp]').forEach(x=>x.dataset.sp=p.id+'|'+i+'|'+x.dataset.k)});
+   const bindRow=r=>{r.querySelectorAll('input,select,button').forEach(x=>x.draggable=false);const q=r.querySelector('.step b');r.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{q.textContent=Math.max(1,(parseInt(q.textContent,10)||1)+(+b.dataset.d));saveNow()});
+    r.querySelectorAll('input').forEach(x=>x.oninput=saveSoon);r.querySelector('select').onchange=saveNow;
+    r.querySelector('.trash').onclick=()=>{if(tbd.querySelectorAll('tr').length<=1){r.querySelectorAll('input').forEach(x=>x.value='');r.querySelector('select').value='';q.textContent='1'}else{r.remove();renum()}saveNow()}};
+   tbd.querySelectorAll('tr').forEach(bindRow);
+   pf.querySelector('.pt-add').onclick=()=>{const tr=document.createElement('tbody');tr.innerHTML=ptRow({q:1,nome:'',num:'',tam:''},p.id,tbd.children.length);const r=tr.firstElementChild;tbd.append(r);bindRow(r);renum();saveNow();r.querySelector('[data-k=nome]').focus()};
+   pf.querySelectorAll('.pf-t').forEach(b=>b.onclick=()=>{const on=!b.classList.contains('on');b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on));saveNow()});
+   e._pfRefresh=()=>{const c=modeCols([...e.querySelectorAll('.tech button.on')].map(b=>b.dataset.t));tbl.classList.toggle('no-num',!c.num);tbl.classList.toggle('no-tam',!c.tam);pos.hidden=!c.pos}}}
   e.querySelectorAll('.tech button').forEach(b=>{b.draggable=false;b.onclick=async ev=>{ev.stopPropagation();const k=b.dataset.t;const gk=p.id+'|'+k;
    if(b.classList.contains('unseen')){markSeen(p.id,'tech_'+k);techGrace.set(gk,Date.now()+800);return}
-   if((techGrace.get(gk)||0)>Date.now()){techGrace.set(gk,Date.now()+800);return}/* burst of clicks used to stop the pulse: ignored, no write */const curT=Array.isArray(p.techniques)?p.techniques:[];
-   const next=curT.includes(k)?curT.filter(x=>x!==k):TECH.map(t=>t.k).filter(x=>x===k||curT.includes(x));b.classList.toggle('on',next.includes(k));
+   if((techGrace.get(gk)||0)>Date.now()){techGrace.set(gk,Date.now()+800);return}/* burst of clicks used to stop the pulse: ignored, no write */const curT=techOf(store.photo(p.id)||p);
+   const next=curT.includes(k)?curT.filter(x=>x!==k):TECH.map(t=>t.k).filter(x=>x===k||curT.includes(x));b.classList.toggle('on',next.includes(k));e._pfRefresh&&e._pfRefresh();
    const grp=a=>{const i=TECH.findIndex(t=>a.includes(t.k));return i<0?TECH.length:i};
    try{await store.setTechniques(p.id,next,grp(next)!==grp(curT)?Date.now():0)}catch(err){console.warn(err);toast('Não foi possível salvar')}}});
   const rb=e.querySelector('.rel');rb.onclick=ev=>{ev.stopPropagation();relOpen===p.id?closeRel():openRel(p.id)};rb.draggable=false;
+  if(LV){/* v18o: na lista, só o polegar/nome iniciam o arraste da foto (campos, botões, tabela e áreas vazias nunca) */
+   e.querySelectorAll('.frame,.l-txt').forEach(h=>h.addEventListener('pointerdown',ev=>{if(ev.button!==0||ev.target.closest('input,textarea,select,button,.ren'))return;e.draggable=true}));
+   const mb=document.createElement('div');mb.className='mbar';const tb=e.querySelector('.tech');tb.before(mb);mb.append(tb);
+   if(IA_READY()){const ia=$(`<button type="button" class="ia-b" title="Enviar esta imagem para a IA (ChatGPT)" aria-label="IA"><span>IA</span><i class="ia-sp"></i></button>`);ia.draggable=false;ia.onclick=ev=>{ev.stopPropagation();runIA(store.photo(p.id)||p,ia)};if(IA_BUSY.has(p.id))ia.classList.add('busy');mb.append(ia)}}
   dragSource(e,{type:'photo',id:p.id});box.append(e)}
  };
  renderPhotos(cur,host);
@@ -400,9 +424,11 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
    document.body.append(g);const toQ=store.queued(id)&&qr.width>0;const dx=toQ?qr.left+qr.width/2-(r.left+r.width/2):0,dy=toQ?Math.min(qr.top+80,qr.bottom-40)-(r.top+r.height/2):-20;
    g.animate([{transform:'none',opacity:1},{transform:`translate(${dx}px,${dy}px) scale(.25)`,opacity:0}],{duration:520,easing:'cubic-bezier(.4,0,.2,1)'}).onfinish=()=>g.remove()})}
  if(fid){const t=main.querySelector(`textarea[data-note="${fid}"]`);if(t){t.focus();t.setSelectionRange(...sel)}}
- if(spid){const t=main.querySelector(`input[data-spec="${spid}"]`);if(t)t.focus()}}
+ if(spid){const t=main.querySelector(`[data-sp="${spid}"]`);if(t){t.focus();if(spsel)try{t.setSelectionRange(...spsel)}catch(e){}}}}
+/* v18o: depois de qualquer clique/arraste, a linha da lista volta a não ser arrastável */
+const disarmDrag=()=>{if(document.body.classList.contains('pastas-list'))document.querySelectorAll('.ph[draggable="true"]').forEach(x=>{x.draggable=false})};addEventListener('mouseup',disarmDrag,true);addEventListener('dragend',disarmDrag,true);
 function dragSource(el,item){
- el.addEventListener('dragstart',ev=>{drag=item;ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',item.type+':'+item.id);el.classList.add('dragging');document.body.classList.add('dnd')});
+ el.addEventListener('dragstart',ev=>{if(document.body.classList.contains('pastas-list')&&item.type==='photo'){if(!el.draggable||ev.target.closest('input,textarea,select,.note,.l-dsc,.mbar,.pform')&&ev.target!==el){ev.preventDefault();return}const fr=el.querySelector('.frame');if(fr&&ev.dataTransfer.setDragImage)ev.dataTransfer.setDragImage(fr,30,30)}drag=item;ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',item.type+':'+item.id);el.classList.add('dragging');document.body.classList.add('dnd')});
  el.addEventListener('dragend',()=>{drag=null;qClear();el.classList.remove('dragging');document.body.classList.remove('dnd');document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));trash.classList.remove('hot')});
  touchDrag(el,item)}
 function canDrop(target){if(!drag)return false;
@@ -427,7 +453,7 @@ trash.addEventListener('drop',async ev=>{ev.preventDefault();trash.classList.rem
 let tdrag=null;
 function touchDrag(el,item){
  el.addEventListener('contextmenu',e=>{if(tdrag||e.pointerType==='touch'||matchMedia('(pointer:coarse)').matches)e.preventDefault()});
- el.addEventListener('touchstart',ev=>{if(ev.touches.length!==1||ev.target.closest('textarea,.plus,.rel,.q-x,.q-st,.tech,.pform'))return;const t=ev.touches[0];const st={x:t.clientX,y:t.clientY};
+ el.addEventListener('touchstart',ev=>{if(ev.touches.length!==1||ev.target.closest('textarea,input,select,button,.plus,.rel,.q-x,.q-st,.tech,.pform,.note,.l-dsc,.mbar')||(document.body.classList.contains('pastas-list')&&item.type==='photo'&&!ev.target.closest('.frame,.l-txt')))return;const t=ev.touches[0];const st={x:t.clientX,y:t.clientY};
   const timer=setTimeout(()=>{const r=el.getBoundingClientRect();const g=el.cloneNode(true);g.className+=' ghost';Object.assign(g.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',pointerEvents:'none',zIndex:200,opacity:.85,transform:'scale(1.06)'});
    document.body.append(g);tdrag={el,item,g,dx:st.x-r.left,dy:st.y-r.top,sx:st.x,sy:st.y,moved:false,over:null};drag=item;el.classList.add('dragging');document.body.classList.add('dnd');navigator.vibrate?.(15)},450);
   const cancel=()=>{clearTimeout(timer);el.removeEventListener('touchmove',mv);el.removeEventListener('touchend',cancel)};
@@ -447,6 +473,26 @@ async function upload(files){const list=[...files].filter(f=>f.type.startsWith('
  for(const f of list){try{await store.addPhoto(target,await compress(f),f.name,f.size);ok++}catch(e){console.warn(e)}}toast(`${ok} foto${ok===1?'':'s'} enviada${ok===1?'':'s'}`)}
 /* v18: chat IA por cartão (aichat.js carregado só quando usado) */
 const AIC_IC='<svg viewBox="0 0 24 24"><path d="M6 3.5h12a3 3 0 0 1 3 3v7.5a3 3 0 0 1-3 3h-5l-4.5 4v-4H6a3 3 0 0 1-3-3V6.5a3 3 0 0 1 3-3z" fill="#22c55e" stroke="#0f1520" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 8.6h9M7.5 12h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
+/* v18o: botão IA — envia a imagem ao ChatGPT pelo JC Chat Bridge do PC (navegador escondido) com o prompt FIXO e adiciona o resultado como imagem NOVA na mesma pasta. A original nunca é trocada nem apagada. */
+const IA_BUSY=new Set();
+async function runIA(p,btn){if(editing||!p||IA_BUSY.has(p.id))return;if(!IA_READY())return toast('O prompt da IA ainda não foi definido');
+ const BR=(localStorage.getItem('jc-bridge-url')||(window.__JC_LAN?location.origin+'/bridge':'http://127.0.0.1:47821')).replace(/\/$/,''),LOOP=/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BR);
+ const fT=(u,o={},ms=8000)=>{const c=new AbortController(),tm=setTimeout(()=>c.abort(),ms);return fetch(u,LOOP?{...o,signal:c.signal,targetAddressSpace:'loopback'}:{...o,signal:c.signal}).finally(()=>clearTimeout(tm))};
+ const asURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+ IA_BUSY.add(p.id);const paint=()=>document.querySelectorAll(`.ph[data-photo="${p.id}"] .ia-b`).forEach(b=>{b.classList.toggle('busy',IA_BUSY.has(p.id));b.title=IA_BUSY.has(p.id)?'IA trabalhando… (pode levar alguns minutos)':'Enviar esta imagem para a IA (ChatGPT)'});paint();
+ try{const src=store.fullURL?await store.fullURL(p):store.photoURL(p);let blob=await (await fetch(src)).blob();
+  if(blob.size>12e6){const bm=await createImageBitmap(blob),s=Math.min(1,2560/Math.max(bm.width,bm.height)),cv=document.createElement('canvas');cv.width=Math.round(bm.width*s);cv.height=Math.round(bm.height*s);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(bm,0,0,cv.width,cv.height);blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92))}
+  let r;try{r=await fT(BR+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:'ia-'+p.id+'-'+Date.now().toString(36),cardName:dispName(p),provider:'gpt',text:IA_FIXED_PROMPT,images:[await asURL(blob)],ref:null})},60000)}catch(e){throw new Error('O programa do PC (JC Chat Bridge) não respondeu. Ligue o PC ou rode o INSTALAR.bat.')}
+  const j=await r.json();if(!j.ok)throw new Error(j.error||'Falha ao enviar para a IA');
+  const t0=Date.now();let s;for(;;){await new Promise(r=>setTimeout(r,1000));try{s=await (await fT(BR+'/job?id='+j.job,{cache:'no-store'},5000)).json()}catch(e){if(Date.now()-t0>900000)throw new Error('A IA demorou demais.');continue}
+   if(s.status==='pronto'||s.status==='erro')break;if(Date.now()-t0>900000)throw new Error('A IA demorou demais.')}
+  if(s.status==='erro')throw new Error(s.error||'A IA não conseguiu responder');
+  const imgs=(s.reply&&s.reply.imgs)||[];if(!imgs.length){toast('A IA respondeu sem imagem');return}
+  const fid=(store.homeOf&&store.homeOf(p.id))||p.folderId,base=baseName(p.title||p.name||'Foto');let n=0;
+  for(const u of imgs.slice(0,4)){const b=await (await fT(/^(https?:|data:|blob:)/.test(u)?u:BR+u,{},60000)).blob();const ext=(b.type.split('/')[1]||'png').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'')||'png';n++;await store.addPhoto(fid,b,`${base}_IA${n>1?n:''}.${ext}`,b.size)}
+  toast(`IA: ${n} imagem${n===1?'':'ns'} nova${n===1?'':'s'} na pasta “${store.folder(fid)?.name||''}” (a original foi mantida)`)}
+ catch(err){console.warn('IA:',err);toast('IA: '+(err&&err.message||'não deu certo'))}
+ finally{IA_BUSY.delete(p.id);paint()}}
 async function openAI(p){if(editing)return;try{const m=await import('./aichat.js?v=18i');const f=store.folder(store.homeOf?store.homeOf(p.id):p.folderId);m.openAIChat({store,photo:p,name:dispName(p),folderName:f?f.name:'',clientId:CLIENT_ID})}catch(e){console.warn('chat IA:',e);toast('Não consegui abrir o chat da IA')}}
 async function openQuickAI(){try{const m=await import('./aichat.js?v=18i');m.openAIChat({store,photo:null,name:'Chat rápido de IA',folderName:'',clientId:CLIENT_ID,ephemeral:true})}catch(e){console.warn('chat IA rápido:',e);toast('Não consegui abrir o chat da IA')}}
 function lightbox(id){const p=typeof id==='object'?id:store.photo(id);if(!p)return;const lb=$(`<div class="lb"><button class="x" title="Fechar">×</button><img src="${store.photoURL(p)}">${p.note?`<div class="cap">${esc(p.note)}</div>`:''}</div>`);
@@ -694,7 +740,7 @@ const TECH=[
  {k:'bordado',n:'Bordado',c:'#22c55e',i:TI('<path d="M21 3 11.5 12.5"/><path d="M19.2 3.4l1.4 1.4"/><path d="M11.5 12.5 10 15"/><path d="M19.5 5.5c-3 1-5.5 3-7.2 5.6C10.7 13.7 9 15 7 15"/><path d="M3 21l2.5-3 2.5 3 2.5-3 2.5 3"/>')},
  {k:'serigrafia',n:'Serigrafia',c:'#ef4444',i:TI('<rect x="3" y="11" width="18" height="10" rx="1"/><rect x="6.5" y="14" width="11" height="4" rx=".5"/><path d="M6 8.5h12"/><path d="M12 8.5V3"/><path d="M9.5 3h5"/>')},
  {k:'sublimacao',n:'Sublimação',c:'#facc15',f:'#1f1a05',i:TI('<path d="M12 3v3"/><path d="M8.5 3h7"/><rect x="4" y="6" width="16" height="3.5" rx="1"/><path d="M3 20.5h18"/><path d="M7.5 18c-1-1 1-2 0-3.2M12 18c-1-1 1-2 0-3.2M16.5 18c-1-1 1-2 0-3.2"/>')}];
-const techOf=p=>Array.isArray(p.techniques)?p.techniques:[];
+const techOf=p=>{if(Array.isArray(p.techniques))return p.techniques;/* v18o: sem valor na foto => modo antigo da pasta, se existir */const f=store.folder(p.originFolderId||p.folderId)||store.folder(p.folderId);const a=f&&(f.techniques||f.tecnicas||f.modos);return Array.isArray(a)?a.filter(k=>TECH.some(t=>t.k===k)):[]};
 function techBar(p){const on=techOf(p);return`<div class="tech" role="group" aria-label="Técnica">${TECH.map(t=>`<button class="${on.includes(t.k)?'on':''}" data-t="${t.k}" title="${t.n}" aria-label="${t.n}" aria-pressed="${on.includes(t.k)}" style="--tc:${t.c};--tf:${t.f||'#fff'}">${t.i}</button>`).join('')}</div>`}
 const fName=id=>{const f=store.folder(id);if(!f)return'—';if(f.isHistory){const pa=store.folder(f.parentId);return(pa?pa.name+' › ':'')+'Histórico'}return f.name};
 // ---------- v13: client orders (root right half, order folder files, zip) ----------
