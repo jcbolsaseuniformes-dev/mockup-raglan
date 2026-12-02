@@ -276,7 +276,11 @@ if(CFG.lanServer&&/github\.io$/.test(location.hostname)&&!localStorage.getItem('
 const store=await createStore();window.__pastasStore=store;if(store.kind==='local')store.ensureHistory();
 if(store.lan){/* v18i: aviso discreto quando o PC não responde / importação da nuvem pendente */
  const bar=$(`<div class="lan-bar" hidden></div>`);document.body.append(bar);let off=false;
- const paint=()=>{const e=window.__JC_LAN?.importacao?.estado;const t=off?'Sem conexão com o PC da loja. Tentando de novo…':e==='aguardando-regras'?'Pastas antigas da nuvem ainda não importadas: falta publicar as regras do Firebase.':e==='importando'?'Importando as pastas antigas da nuvem para o PC…':'';bar.textContent=t;bar.hidden=!t;bar.classList.toggle('off',off)};
+ let infoDone=false,infoTimer=null;
+ const paint=()=>{const e=window.__JC_LAN?.importacao?.estado;const t=off?'Sem conexão com o PC da loja. Tentando de novo…':e==='aguardando-regras'?'Pastas antigas da nuvem ainda não importadas: falta publicar as regras do Firebase.':e==='importando'?'Importando as pastas antigas da nuvem para o PC…':'';bar.textContent=t;bar.classList.toggle('off',off);
+  /* v18l: o aviso de importação aparece sempre que o site abre e, depois de ~3 s, sobe e some; só o aviso de falta de conexão fica */
+  if(!t){bar.hidden=true;return}if(off){bar.hidden=false;bar.classList.remove('gone');return}
+  if(infoDone){bar.hidden=true;return}bar.hidden=false;if(!infoTimer)infoTimer=setTimeout(()=>{infoDone=true;bar.classList.add('gone');setTimeout(()=>{if(!off)bar.hidden=true},600)},3000)};
  store.lanStatus.subs.add(v=>{off=!v;paint()});paint();
  setInterval(async()=>{try{const j=await store.lanInfo();const was=window.__JC_LAN?.importacao?.estado;window.__JC_LAN=j;paint();if(j.importacao?.estado==='concluida'&&was!=='concluida')store.ensureToday()}catch(e){}},30000)}
 const root=document.getElementById('pastas');let cur=null,lastView=undefined;
@@ -291,45 +295,62 @@ function fmtSize(n){if(n==null||n==='')return'—';n=Number(n);if(!Number.isFini
 function photoSize(p){if(p&&Number(p.size)>0)return Number(p.size);if(p&&p.blob&&p.blob.size>0)return p.blob.size;return null}
 function listDesc(p,note){const n=String(note!=null?note:(p&&p.note)||'').split('\n').map(s=>s.trim()).filter(Boolean)[0];if(n)return n;const nm=String((p&&p.name)||''),ext=(nm.split('.').pop()||'').toLowerCase();if(['jpg','jpeg','png','webp','gif','bmp','svg','tif','tiff'].includes(ext))return ext==='jpg'||ext==='jpeg'?'JPEG':ext.toUpperCase();return'Imagem'}
 function listMeta(t,sz){return`<div class="l-meta"><span class="l-date">${fmtDate(t)}</span><span class="l-size">${fmtSize(sz)}</span></div>`}
+const LF_CH=d=>`<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const HB_HIST=`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>`;
+const HB_UP=`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>`;
+function lfSibs(f){return store.folders(f.parentId??null).filter(x=>!x.isHistory&&(f.parentId||!x.isOrder))}
+/* v18l: lista — cada pasta é um retângulo com o nome no meio da borda ( ‹ Nome › ) */
+function lfMake(f,isCur){const sibs=f.isHistory?[]:lfSibs(f),i=sibs.findIndex(x=>x.id===f.id),pv=i>0?sibs[i-1]:null,nx=i>=0&&i<sibs.length-1?sibs[i+1]:null;
+ const el=$(`<div class="lf${isCur?' lf-cur':''}"><div class="lf-lbl"${isCur?'':` data-folder="${f.id}" draggable="true"`} title="${esc(f.name)}"><button type="button" class="lf-a" data-s="p" aria-label="Pasta anterior"${pv?'':' disabled'}>${LF_CH('m15 18-6-6 6-6')}</button><span class="nm">${esc(f.name)}</span><button type="button" class="lf-a" data-s="n" aria-label="Próxima pasta"${nx?'':' disabled'}>${LF_CH('m9 18 6-6-6-6')}</button></div><div class="lf-in"></div></div>`);
+ const lbl=el.querySelector('.lf-lbl');
+ el.querySelectorAll('.lf-a').forEach(b=>{b.draggable=false;b.onclick=ev=>{ev.stopPropagation();const t=b.dataset.s==='p'?pv:nx;if(t&&!editing)go(t.id)}});
+ if(!isCur){lbl.onclick=()=>{if(!editing)go(f.id)};dragSource(lbl,{type:'folder',id:f.id});dropTarget(lbl,f.id)}
+ return el}
 function go(id){cur=id||null;location.hash=cur?'#/pastas/'+cur:'#/pastas'}
 function render(){
  if(cur&&!store.folder(cur))cur=null;
  const fa=document.activeElement,fid=fa?.dataset?.note,sel=fid?[fa.selectionStart,fa.selectionEnd]:null;const scroll=main.scrollTop;
  const path=store.path(cur);const c=store.counts(cur);if(!cur)c.folders=store.folders(null).filter(f=>!f.isHistory&&!f.isOrder).length;
  const oldR=new Map(),oldEl=new Map();if(!tdrag&&!drag)main.querySelectorAll('.ph[data-photo]').forEach(el=>{oldR.set(el.dataset.photo,el.getBoundingClientRect());oldEl.set(el.dataset.photo,el)});const sameView=lastView===cur;lastView=cur;const inHist=store.isHist(cur);
- main.innerHTML='';
+ main.innerHTML='';const LV=document.body.classList.contains('pastas-list');
  const head=$(`<div class="p-head">${cur?`<div class="p-back" title="Voltar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg></div>`:''}</div>`);
  const crumbs=[{id:null,name:'Minhas pastas'},...path];
  crumbs.forEach((x,i)=>{if(i)head.append($(`<span class="crumb-sep">›</span>`));const b=$(`<button class="crumb${i===crumbs.length-1?' cur':''}">${esc(x.name)}</button>`);
   if(i<crumbs.length-1){b.onclick=()=>go(x.id);dropTarget(b,x.id)}head.append(b)});
+ {const hb=$(`<div class="hb"></div>`);const mk=(cl,tt,ic,fn)=>{const b=$(`<button type="button" class="${cl}" title="${tt}" aria-label="${tt}">${ic}</button>`);b.draggable=false;b.onclick=ev=>{ev.stopPropagation();if(!editing)fn()};hb.append(b)};
+  if(cur&&!inHist&&store.hist(cur))mk('hb-h','Histórico',HB_HIST,()=>go(store.histId(cur)));
+  if(!inHist)mk('hb-n','Nova pasta',PLUS,newFolder);
+  if(cur&&!inHist)mk('hb-u','Enviar fotos',HB_UP,()=>fileIn.click());
+  head.append(hb)}
  head.append($(`<span class="p-info">${c.folders} pasta${c.folders===1?'':'s'} · ${c.photos} foto${c.photos===1?'':'s'}${store.lan?' · salvo no PC':store.kind==='firebase'?' · sincronizado':' · salvo neste navegador'}${matchMedia('(pointer:coarse)').matches?' · toque e segure para mover':''}</span>`));
  head.querySelector('.p-back')?.addEventListener('click',()=>go(path.length>1?path[path.length-2].id:null));
  main.append(head);
- const grid=$(`<div class="p-grid"></div>`);main.append(grid);
+ const grid=$(`<div class="p-grid"></div>`);main.append(grid);let host=grid;const subLf=[];if(LV&&cur&&store.folder(cur)){const cl=lfMake(store.folder(cur),true);grid.append(cl);host=cl.querySelector('.lf-in')}
 main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/* v13: no Fila de impressão on the root screen */
- if(!inHist){const nt=$(`<div class="new-wrap"><div class="new-tile" title="Nova pasta">${PLUS}</div><div class="l-txt"><div class="nm">Nova pasta</div><div class="l-desc">Criar uma pasta nova</div></div></div>`);nt.onclick=e=>{e.stopPropagation();newFolder()};grid.append(nt);
+ if(!LV&&!inHist){const nt=$(`<div class="new-wrap"><div class="new-tile" title="Nova pasta">${PLUS}</div><div class="l-txt"><div class="nm">Nova pasta</div><div class="l-desc">Criar uma pasta nova</div></div></div>`);nt.onclick=e=>{e.stopPropagation();newFolder()};grid.append(nt);
  if(cur&&!inHist){const up=$(`<div class="new-wrap"><div class="up-tile" title="Enviar fotos">${UPLOAD}</div><div class="l-txt"><div class="nm">Enviar fotos</div><div class="l-desc">Enviar imagens para esta pasta</div></div></div>`);up.onclick=e=>{e.stopPropagation();fileIn.click()};grid.append(up)}}
- if(inHist)grid.append($(`<div class="hist-note">${HIST_SVG}<div><b>Histórico</b><span>Fotos enviadas para a Fila de impressão. Arraste um item da fila de volta para a tela principal para restaurá-lo.</span></div></div>`));
+ if(inHist)host.append($(`<div class="hist-note">${HIST_SVG}<div><b>Histórico</b><span>Fotos enviadas para a Fila de impressão. Arraste um item da fila de volta para a tela principal para restaurá-lo.</span></div></div>`));
  const curF=store.folder(cur);
  if(curF?.isOrder){head.append(Object.assign($(`<button class="zip-btn" title="Baixar todos os arquivos do pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Baixar tudo (.zip)</button>`),{onclick:()=>zipOrder(cur)}));
-  for(const fl of curF.files||[]){const t=$(`<div class="tile file-t" title="${esc(fl.name)}">${fl.name.endsWith('.csv')?CSV_IC:TXT_IC}<div class="l-txt"><div class="nm">${esc(fl.name)}</div><div class="sub">${fl.name.endsWith('.csv')?'Planilha do pedido':'Informações'}</div></div>${listMeta(fl.createdAt||curF.createdAt,fl.size)}</div>`);t.onclick=()=>viewFile(fl);grid.append(t)}}
+  for(const fl of curF.files||[]){const t=$(`<div class="tile file-t" title="${esc(fl.name)}">${fl.name.endsWith('.csv')?CSV_IC:TXT_IC}<div class="l-txt"><div class="nm">${esc(fl.name)}</div><div class="sub">${fl.name.endsWith('.csv')?'Planilha do pedido':'Informações'}</div></div>${listMeta(fl.createdAt||curF.createdAt,fl.size)}</div>`);t.onclick=()=>viewFile(fl);host.append(t)}}
  renderOrders();
- for(const f of [...store.folders(cur)].filter(f=>cur||!f.isOrder).sort((a,b)=>(b.isHistory?1:0)-(a.isHistory?1:0))){const n=store.counts(f.id);
+ for(const f of [...store.folders(cur)].filter(f=>cur||!f.isOrder).sort((a,b)=>(b.isHistory?1:0)-(a.isHistory?1:0))){if(LV){if(!f.isHistory)subLf.push(f);continue}const n=store.counts(f.id);
   if(f.isHistory){const t=$(`<div class="tile hist" data-folder="${f.id}" title="Histórico — fotos enviadas para a fila">${HIST_SVG}<div class="l-txt"><div class="nm">Histórico</div><div class="sub">${n.photos} foto${n.photos===1?'':'s'}</div></div>${listMeta(f.createdAt)}</div>`);t.onclick=()=>{if(!editing)go(f.id)};grid.append(t);continue}
   const hn=store.hist(f.id)?store.photos(store.histId(f.id)).length:0;
   const t=$(`<div class="tile" draggable="true" data-folder="${f.id}" title="${esc(f.name)}">${FOLDER_SVG}<div class="l-txt"><div class="nm">${esc(f.name)}</div><div class="sub">${n.photos} foto${n.photos===1?'':'s'}${n.folders?` · ${n.folders} pasta${n.folders===1?'':'s'}`:''}${hn?` · ${hn} no histórico`:''}</div></div>${listMeta(f.createdAt)}</div>`);
   t.onclick=()=>{if(!editing)go(f.id)};dragSource(t,{type:'folder',id:f.id});dropTarget(t,f.id);grid.append(t)}
+ const renderPhotos=(fid,box)=>{
  // v12: display-only grouping by technique (DTF, Bordado, Serigrafia, Sublimação, then none); newest first inside each group (groupedAt || createdAt)
  const gi=p=>{const on=techOf(p);const i=TECH.findIndex(t=>on.includes(t.k));return i<0?TECH.length:i};
- const tk=p=>p.groupedAt||p.createdAt||0;const sorted=store.photos(cur).map((p,i)=>({p,i,g:gi(p)})).sort((a,b)=>a.g-b.g||tk(b.p)-tk(a.p)||b.i-a.i);const anyG=sorted.some(x=>x.g<TECH.length);let lastG=-1;
+ const tk=p=>p.groupedAt||p.createdAt||0;const sorted=store.photos(fid).map((p,i)=>({p,i,g:gi(p)})).sort((a,b)=>a.g-b.g||tk(b.p)-tk(a.p)||b.i-a.i);const anyG=sorted.some(x=>x.g<TECH.length);let lastG=-1;
  for(const {p,g} of sorted){const open=document.body.classList.contains('pastas-list')?listNotesOpen.has(p.id):!closedNotes.has(p.id);const grpLbl=anyG&&g!==lastG?(g<TECH.length?`<span class="grp-lbl" style="--tc:${TECH[g].c}"><i></i>${TECH[g].n}</span>`:`<span class="grp-lbl none"><i></i>Sem técnica</span>`):'';lastG=g;
   const e=$(`<div class="ph${grpLbl?' grp-start':''}" style="--gc:${g<TECH.length?TECH[g].c:'rgba(255,255,255,.18)'}" draggable="true" data-photo="${p.id}">${grpLbl}${techBar(p)}<div class="frame"><img alt="" loading="lazy" decoding="async" src="${store.photoURL(p)}"></div><button class="plus${open?' open':''}${p.note?' has':''}" title="Anotações (clique duplo para ampliar)">+</button><button class="aic" title="Conversar com o ChatGPT / Grok sobre esta imagem" aria-label="Chat com IA">${AIC_IC}</button>${relBtn(p.id)}
-   <div class="l-txt"><div class="pnm" title="${esc(dispName(p))}">${esc(dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<div class="note${open?' open':''}"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div>`);
+   <div class="l-txt"><div class="pnm" title="${esc(dispName(p))}">${esc(dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<button type="button" class="l-dsc${open?' open':''}">Descrição<i></i></button><div class="note${open?' open':''}"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div>`);
   e.querySelector('.frame').onclick=()=>{if(!editing)lightbox(p.id)};
-  const pl=e.querySelector('.plus'),nb=e.querySelector('.note'),ta=e.querySelector('textarea'),sv=e.querySelector('.saved');
-  const toggleNote=()=>{let o;if(document.body.classList.contains('pastas-list')){if(listNotesOpen.has(p.id))listNotesOpen.delete(p.id);else listNotesOpen.add(p.id);o=listNotesOpen.has(p.id)}else{o=closedNotes.has(p.id);o?closedNotes.delete(p.id):closedNotes.add(p.id);saveClosed()}nb.classList.toggle('open',o);pl.classList.toggle('open',o);if(o)setTimeout(()=>ta.focus(),200)};
+  const ds=e.querySelector('.l-dsc'),pl=e.querySelector('.plus'),nb=e.querySelector('.note'),ta=e.querySelector('textarea'),sv=e.querySelector('.saved');
+  const toggleNote=()=>{let o;if(document.body.classList.contains('pastas-list')){if(listNotesOpen.has(p.id))listNotesOpen.delete(p.id);else listNotesOpen.add(p.id);o=listNotesOpen.has(p.id)}else{o=closedNotes.has(p.id);o?closedNotes.delete(p.id):closedNotes.add(p.id);saveClosed()}nb.classList.toggle('open',o);pl.classList.toggle('open',o);ds.classList.toggle('open',o);if(o)setTimeout(()=>ta.focus(),200)};
   /* single click toggles (delayed so a double click/tap does not also toggle); double click/tap opens the large note window */
-  pl.onclick=ev=>{ev.stopPropagation();dblTap(pl,toggleNote,()=>noteBig(p.id))};pl.draggable=false;
+  pl.onclick=ev=>{ev.stopPropagation();dblTap(pl,toggleNote,()=>noteBig(p.id))};pl.draggable=false;ds.draggable=false;ds.onclick=ev=>{ev.stopPropagation();dblTap(ds,toggleNote,()=>noteBig(p.id))};
   {const ai=e.querySelector('.aic');ai.draggable=false;ai.onclick=ev=>{ev.stopPropagation();openAI(p)}}/* v18: chat IA do cartão (separado do chat principal) */
   const nbk=e.querySelector('.nback');ta.addEventListener('scroll',()=>{nbk.scrollTop=ta.scrollTop});
   ta.addEventListener('click',()=>ackNoteLine(p.id,ta));
@@ -342,10 +363,17 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
    const grp=a=>{const i=TECH.findIndex(t=>a.includes(t.k));return i<0?TECH.length:i};
    try{await store.setTechniques(p.id,next,grp(next)!==grp(curT)?Date.now():0)}catch(err){console.warn(err);toast('Não foi possível salvar')}}});
   const rb=e.querySelector('.rel');rb.onclick=ev=>{ev.stopPropagation();relOpen===p.id?closeRel():openRel(p.id)};rb.draggable=false;
-  dragSource(e,{type:'photo',id:p.id});grid.append(e)}
+  dragSource(e,{type:'photo',id:p.id});box.append(e)}
+ };
+ renderPhotos(cur,host);
+ if(LV){for(const f of subLf){const sl=lfMake(f,false),sin=sl.querySelector('.lf-in');renderPhotos(f.id,sin);const ns=store.folders(f.id).filter(x=>!x.isHistory).length;
+   if(!store.photos(f.id).length){if(ns)sin.append($(`<div class="lf-sum">${ns} subpasta${ns===1?'':'s'}</div>`));else{sin.classList.add('empty');sin.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
+   host.append(sl)}
+  if(cur&&!subLf.length&&!store.photos(cur).length&&!curF?.files?.length){host.classList.add('empty');host.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
+
  if(!cur&&!store.folders(null).length)grid.append($(`<div class="p-empty">Crie sua primeira pasta clicando em “+”.</div>`));
- if(inHist&&!store.photos(cur).length)grid.append($(`<div class="p-empty">Nenhuma foto no histórico ainda.</div>`));
- if(cur&&!inHist&&!store.counts(cur).folders&&!store.photos(cur).length)grid.append($(`<div class="p-empty">Pasta vazia. Envie fotos pelo botão ou arraste imagens do computador para cá.</div>`));
+ if(!LV&&inHist&&!store.photos(cur).length)grid.append($(`<div class="p-empty">Nenhuma foto no histórico ainda.</div>`));
+ if(!LV&&cur&&!inHist&&!store.counts(cur).folders&&!store.photos(cur).length)grid.append($(`<div class="p-empty">Pasta vazia. Envie fotos pelo botão ou arraste imagens do computador para cá.</div>`));
  // OS file drop
  grid.addEventListener('dragover',ev=>{if(cur&&!inHist&&!drag&&[...ev.dataTransfer.types].includes('Files')){ev.preventDefault();grid.classList.add('filedrop')}});
  grid.addEventListener('dragleave',ev=>{if(!grid.contains(ev.relatedTarget))grid.classList.remove('filedrop')});
@@ -430,7 +458,7 @@ function itemAt(el){let x;if(!el||!el.closest)return null;if(el.closest('input,t
  if(x=el.closest('.c-msg'))return{type:'msg',id:x.dataset.m};if(el.closest('.chat'))return null;
  if(x=el.closest('.rp-it[data-r]'))return{type:'related',id:x.dataset.r};if(el.closest('.rp'))return{type:'rspace'};
  if(x=el.closest('.q-row'))return{type:'q',id:x.dataset.q};if(el.closest('.p-queue'))return{type:'qspace'};
- if(x=el.closest('.tile.hist[data-folder]'))return{type:'hist',id:x.dataset.folder};if(x=el.closest('.tile[data-folder]'))return{type:'folder',id:x.dataset.folder};if(x=el.closest('.ph[data-photo]'))return{type:'photo',id:x.dataset.photo};
+ if(x=el.closest('.tile.hist[data-folder]'))return{type:'hist',id:x.dataset.folder};if(x=el.closest('.tile[data-folder],.lf-lbl[data-folder]'))return{type:'folder',id:x.dataset.folder};if(x=el.closest('.ph[data-photo]'))return{type:'photo',id:x.dataset.photo};
  if(el.closest('.p-main'))return{type:'space'};return null}
 const canPasteFP=()=>clip&&(clip.type==='folder'||clip.type==='photo');
 function openMenuFor(it,x,y){if(!it)return;const C={label:'Copiar',ic:'copy',act:()=>copyItem(it)},items=[];
@@ -483,7 +511,7 @@ async function pasteQueue(afterId){if(clip?.type!=='q')return;const src=store.q.
 async function delRelated(id){if(await modal({title:'Excluir foto relacionada?',text:'Esta foto/arquivo relacionado será excluído. Esta ação não pode ser desfeita.',ok:'Excluir',danger:true})){await store.deleteRelated(id);toast('Excluído')}}
 async function delQueue(id){if(await modal({title:'Remover da fila?',text:'O item sai da Fila de impressão. A foto continua na pasta.',ok:'Remover',danger:true})){await store.dequeue(id);toast('Removido da fila')}}
 function renameItem(it){
- if(it.type==='folder'){const f=store.folder(it.id),el=main.querySelector(`.tile[data-folder="${it.id}"] .nm`);if(f&&el)inlineEdit(el,f.name,v=>store.renameFolder(it.id,v))}
+ if(it.type==='folder'){const f=store.folder(it.id),el=main.querySelector(`:is(.tile,.lf-lbl)[data-folder="${it.id}"] .nm`);if(f&&el)inlineEdit(el,f.name,v=>store.renameFolder(it.id,v))}
  else if(it.type==='photo'||it.type==='q'){const pid=it.type==='q'?store.q.get(it.id)?.photoId:it.id;const p=store.photo(pid);if(!p)return;
   const el=it.type==='q'?qp.querySelector(`.q-row[data-q="${it.id}"] .q-nm`):main.querySelector(`.ph[data-photo="${pid}"] .pnm`);if(el)inlineEdit(el,dispName(p),v=>store.setTitle('photo',pid,v))}
  else if(it.type==='related'){const r=store.r.get(it.id),el=pop.querySelector(`.rp-it[data-r="${it.id}"] .rp-cap`);if(r&&el)inlineEdit(el,relName(r),v=>store.setTitle('related',it.id,v))}}
@@ -622,7 +650,7 @@ function ackNoteLine(id,ta){const i=ta.value.slice(0,ta.selectionStart).split('\
 function paintUnseen(){const inF=new Set();const up=fid=>{let c=store.f.get(fid);while(c&&!inF.has(c.id)){inF.add(c.id);c=store.f.get(c.parentId)}};
  for(const p of store.p.values())if(anyU(p))up(p.folderId);for(const r of store.r.values())if(anyU(r)){const p=store.p.get(r.parentId);if(p)up(p.folderId)}
  for(const f of store.f.values())if(anyU(f))up(f.parentId);
- root.querySelectorAll('.tile[data-folder]').forEach(el=>{const f=store.f.get(el.dataset.folder);const a=U(f,'self'),b=U(f,'name');el.classList.toggle('unseen',a);el.querySelector('.nm')?.classList.toggle('unseen',b);el.classList.toggle('unseen-in',!a&&!b&&inF.has(el.dataset.folder))});
+ root.querySelectorAll('.tile[data-folder],.lf-lbl[data-folder]').forEach(el=>{const f=store.f.get(el.dataset.folder);const a=U(f,'self'),b=U(f,'name');el.classList.toggle('unseen',a);el.querySelector('.nm')?.classList.toggle('unseen',b);el.classList.toggle('unseen-in',!a&&!b&&inF.has(el.dataset.folder))});
  main.querySelectorAll('.ph[data-photo]').forEach(el=>{const id=el.dataset.photo,p=store.p.get(id);
   el.querySelector('.frame')?.classList.toggle('unseen',U(p,'image'));el.querySelector('.pnm')?.classList.toggle('unseen',U(p,'title'));
   el.querySelectorAll('.tech button').forEach(b=>b.classList.toggle('unseen',U(p,'tech_'+b.dataset.t)));
@@ -632,7 +660,7 @@ function paintUnseen(){const inF=new Set();const up=fid=>{let c=store.f.get(fid)
  qp.querySelectorAll('.q-row[data-q]').forEach(el=>{const q=store.q.get(el.dataset.q);el.classList.toggle('unseen',U(q,'self'))})}
 // acknowledge exactly the element that was clicked/tapped
 document.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('pastas-on'))return;const t=e.target;if(!t.closest)return;let x;
- if(x=t.closest('.tile[data-folder]')){const id=x.dataset.folder;if(t.closest('.nm.unseen'))markSeen(id,'name');else if(x.classList.contains('unseen'))markSeen(id,'self');return}
+ if(x=t.closest('.tile[data-folder],.lf-lbl[data-folder]')){const id=x.dataset.folder;if(t.closest('.nm.unseen'))markSeen(id,'name');else if(x.classList.contains('unseen'))markSeen(id,'self');return}
  if(x=t.closest('.ph[data-photo]')){const id=x.dataset.photo;if(t.closest('.tech'))return;/* technique buttons: handled by their click */
   if(t.closest('.pnm.unseen'))markSeen(id,'title');else if(t.closest('.frame.unseen'))markSeen(id,'image');else if(t.closest('.rel.unseen'))markSeen(id,'related');return}
  if(x=t.closest('.rp-it[data-r]')){const id=x.dataset.r;if(t.closest('.rp-cap.unseen'))markSeen(id,'title');else if(x.classList.contains('unseen'))markSeen(id,'self');return}
