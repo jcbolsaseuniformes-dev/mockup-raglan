@@ -921,3 +921,47 @@ body.pastas-list .lf .tile.file-t{margin:6px 8px 0;border:1px solid rgba(165,178
 .lan-bar{transition:transform .5s ease,opacity .5s ease}
 .lan-bar.gone{transform:translate(-50%,-170%);opacity:0;pointer-events:none}
 @media (max-width:900px){.lan-bar.gone{transform:translate(-50%,220%)}}
+
+/* ===== v18m: lista aprovada — legenda simples na borda, itens sem retângulo, linha com "Descrição", ícones à direita ===== */
+body.pastas-list .p-info{display:none}
+body.pastas-list .hb{margin-left:auto}
+body.pastas-list .p-head{padding-right:clamp(12px,2vw,24px)}
+.lf{padding:16px 6px 16px;margin:28px 0 0;background:transparent;border:1px solid rgba(190,198,212,.42);border-radius:16px}
+.lf-lbl{border:0;border-radius:0;padding:0 10px;gap:10px;background:#16171b;font-size:16px;box-shadow:none}
+.lf-lbl .nm{font-size:16px;padding:0}
+.lf-lbl.drop{background:#16294a;box-shadow:0 0 0 1px #5aa6ff}
+.lf-a{width:20px;height:22px;color:#e8edf5}
+.lf-a svg{width:14px;height:14px}
+/* pasta vazia: um único retângulo cinza */
+.lf.is-empty{background:#5a5d63;border-color:rgba(215,220,228,.55);padding:16px 6px}
+.lf.is-empty>.lf-lbl{background:linear-gradient(#16171b 50%,#5a5d63 50%)}
+.lf.is-empty>.lf-in.empty{background:transparent;margin:0;min-height:56px;border-radius:0}
+.lf.is-empty .lf-empty{font-size:16px}
+/* itens: sem retângulo e sem os ícones da linha (só na lista) */
+body.pastas-list .lf .ph,body.pastas-list .lf .ph:last-child{border:0;border-radius:0;background:transparent;margin:0;padding:10px 16px 0;gap:4px 14px}
+body.pastas-list .lf .ph .aic,body.pastas-list .lf .ph .rel,body.pastas-list .lf .ph .tech{display:none}
+body.pastas-list .lf .ph .l-txt{gap:3px}
+/* linha fina com "Descrição" no meio, seta embaixo da palavra */
+body.pastas-list .lf .ph .l-dsc{display:flex;align-items:flex-start;gap:0;width:100%;flex-basis:100%;margin:0;padding:0;height:26px;cursor:default}
+body.pastas-list .lf .ph .l-dsc::before,body.pastas-list .lf .ph .l-dsc::after{content:"";flex:1;height:1px;margin-top:8px;background:rgba(190,198,212,.32)}
+body.pastas-list .lf .ph .l-dsc span{display:flex;flex-direction:column;align-items:center;padding:0 12px;font:800 14px/17px Nunito,sans-serif;color:#eef2f8;cursor:pointer}
+body.pastas-list .lf .ph .l-dsc span:hover{color:#fff}
+body.pastas-list .lf .ph .l-dsc i{display:block;margin:0;width:6px;height:6px;border-right:2px solid #cfd6e0;border-bottom:2px solid #cfd6e0;transform:rotate(45deg);margin-top:-1px}
+body.pastas-list .lf .ph .l-dsc.open i{transform:rotate(-135deg);margin-top:3px}
+body.pastas-list .lf .ph .note.open{margin:4px 0 8px}
+@media (max-width:900px){
+ body.pastas-list .lf .ph,body.pastas-list .lf .ph:last-child{margin:0;padding:10px 12px 0}
+ .lf{padding:16px 2px 16px}
+}
+
+/* v18m: sem “pílula” no nome da pasta — só o texto interrompe a borda */
+body.pastas-list .lf-lbl{border:0!important;border-radius:0!important;box-shadow:none!important;padding:0 14px;background:#16171a;min-height:0;line-height:1.15;height:auto}
+body.pastas-list .lf-lbl .nm{line-height:1.15}
+body.pastas-list .lf.is-empty>.lf-lbl{background:linear-gradient(#16171a 49%,#5a5d63 51%)}
+body.pastas-list .lf .tile.file-t{border:0;border-radius:0;margin:0;padding:10px 16px 0}
+body.pastas-list .lf .ph .l-dsc{margin-top:2px;height:22px}
+
+/* v18m: o nome interrompe a borda como um fieldset, sem retângulo atrás do texto */
+body.pastas-list .lf-lbl,body.pastas-list .lf.is-empty>.lf-lbl{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0 14px;min-height:0;line-height:1.15;height:auto;position:absolute}
+body.pastas-list .lf-lbl::before{content:"";position:absolute;left:10px;right:10px;top:50%;height:3px;margin-top:-1.5px;background:#16171a;z-index:-1}
+body.pastas-list .lf.is-empty>.lf-lbl::before{background:linear-gradient(#16171a 50%,#5a5d63 50%)}

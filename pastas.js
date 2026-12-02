@@ -345,7 +345,7 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
  const tk=p=>p.groupedAt||p.createdAt||0;const sorted=store.photos(fid).map((p,i)=>({p,i,g:gi(p)})).sort((a,b)=>a.g-b.g||tk(b.p)-tk(a.p)||b.i-a.i);const anyG=sorted.some(x=>x.g<TECH.length);let lastG=-1;
  for(const {p,g} of sorted){const open=document.body.classList.contains('pastas-list')?listNotesOpen.has(p.id):!closedNotes.has(p.id);const grpLbl=anyG&&g!==lastG?(g<TECH.length?`<span class="grp-lbl" style="--tc:${TECH[g].c}"><i></i>${TECH[g].n}</span>`:`<span class="grp-lbl none"><i></i>Sem técnica</span>`):'';lastG=g;
   const e=$(`<div class="ph${grpLbl?' grp-start':''}" style="--gc:${g<TECH.length?TECH[g].c:'rgba(255,255,255,.18)'}" draggable="true" data-photo="${p.id}">${grpLbl}${techBar(p)}<div class="frame"><img alt="" loading="lazy" decoding="async" src="${store.photoURL(p)}"></div><button class="plus${open?' open':''}${p.note?' has':''}" title="Anotações (clique duplo para ampliar)">+</button><button class="aic" title="Conversar com o ChatGPT / Grok sobre esta imagem" aria-label="Chat com IA">${AIC_IC}</button>${relBtn(p.id)}
-   <div class="l-txt"><div class="pnm" title="${esc(dispName(p))}">${esc(dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<button type="button" class="l-dsc${open?' open':''}">Descrição<i></i></button><div class="note${open?' open':''}"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div>`);
+   <div class="l-txt"><div class="pnm" title="${esc(dispName(p))}">${esc(dispName(p))}</div><div class="l-desc">${esc(listDesc(p))}</div></div>${listMeta(p.createdAt,photoSize(p))}<button type="button" class="l-dsc${open?' open':''}"><span>Descrição<i></i></span></button><div class="note${open?' open':''}"><div class="nwrap"><div class="nback" aria-hidden="true"></div><textarea data-note="${p.id}" placeholder="Anotações sobre a foto…">${esc(p.note||'')}</textarea></div><div class="saved"></div></div></div>`);
   e.querySelector('.frame').onclick=()=>{if(!editing)lightbox(p.id)};
   const ds=e.querySelector('.l-dsc'),pl=e.querySelector('.plus'),nb=e.querySelector('.note'),ta=e.querySelector('textarea'),sv=e.querySelector('.saved');
   const toggleNote=()=>{let o;if(document.body.classList.contains('pastas-list')){if(listNotesOpen.has(p.id))listNotesOpen.delete(p.id);else listNotesOpen.add(p.id);o=listNotesOpen.has(p.id)}else{o=closedNotes.has(p.id);o?closedNotes.delete(p.id):closedNotes.add(p.id);saveClosed()}nb.classList.toggle('open',o);pl.classList.toggle('open',o);ds.classList.toggle('open',o);if(o)setTimeout(()=>ta.focus(),200)};
@@ -367,9 +367,9 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
  };
  renderPhotos(cur,host);
  if(LV){for(const f of subLf){const sl=lfMake(f,false),sin=sl.querySelector('.lf-in');renderPhotos(f.id,sin);const ns=store.folders(f.id).filter(x=>!x.isHistory).length;
-   if(!store.photos(f.id).length){if(ns)sin.append($(`<div class="lf-sum">${ns} subpasta${ns===1?'':'s'}</div>`));else{sin.classList.add('empty');sin.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
-   host.append(sl)}
-  if(cur&&!subLf.length&&!store.photos(cur).length&&!curF?.files?.length){host.classList.add('empty');host.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
+   if(!store.photos(f.id).length){if(ns)sin.append($(`<div class="lf-sum">${ns} subpasta${ns===1?'':'s'}</div>`));else{sl.classList.add('is-empty');sin.classList.add('empty');sin.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
+   grid.append(sl)}
+  if(cur&&!store.photos(cur).length&&!curF?.files?.length){host.closest('.lf')?.classList.add('is-empty');host.classList.add('empty');host.append($(`<div class="lf-empty">Pasta vazia</div>`))}}
 
  if(!cur&&!store.folders(null).length)grid.append($(`<div class="p-empty">Crie sua primeira pasta clicando em “+”.</div>`));
  if(!LV&&inHist&&!store.photos(cur).length)grid.append($(`<div class="p-empty">Nenhuma foto no histórico ainda.</div>`));
