@@ -90,7 +90,7 @@ class IndexedDBStore extends BaseStore{
  async dequeue(id){await this._tx('queue',s=>s.delete(id));this.q.delete(id);this.emit()}
  async setQueueStatus(id,status){const x=this.q.get(id);if(!x||(x.status||'fila')===status)return;const y={...x,status};await this._tx('queue',s=>s.put(y));this.q.set(id,y);this.emit()}
  async setSpec(id,spec){const x={...this.p.get(id),spec};this.p.set(id,x);await this._tx('photos',s=>s.put(x));this.emit('note')}
- async addPhoto(folderId,blob,name='',size=0){const x={id:uid(),folderId,blob,name,note:'',createdAt:Date.now()};const sz=Number(size)>0?Number(size):(blob&&blob.size)||0;if(sz>0)x.size=sz;await this._tx('photos',s=>s.put(x));this.p.set(x.id,x);this.emit();return x}
+ async addPhoto(folderId,blob,name='',size=0){const svg=isSvgBlob(blob,name);const file=svg&&blob.type!=='image/svg+xml'?new Blob([blob],{type:'image/svg+xml'}):blob;const x={id:uid(),folderId,blob:file,name,note:'',createdAt:Date.now()};if(svg){x.kind='svg';x.mime='image/svg+xml'}const sz=Number(size)>0?Number(size):(file&&file.size)||0;if(sz>0)x.size=sz;await this._tx('photos',s=>s.put(x));this.p.set(x.id,x);this.emit();return x}
  async updateNote(id,note){const x={...this.p.get(id),note};this.p.set(id,x);await this._tx('photos',s=>s.put(x));this.emit('note')}
  async setTechniques(id,techniques,groupedAt){const x={...this.p.get(id),techniques};if(groupedAt)x.groupedAt=groupedAt;this.p.set(id,x);await this._tx('photos',s=>s.put(x));this.emit()}
  async movePhoto(id,folderId){const x={...this.p.get(id),folderId};await this._tx('photos',s=>s.put(x));this.p.set(id,x);this.emit()}
@@ -115,6 +115,7 @@ class IndexedDBStore extends BaseStore{
 //  photos/<id>.title          optional display name (original 'name' = file name is kept)
 const DOC_BUDGET=850000;
 async function blobToDataURL(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)})}
+const isSvgBlob=(blob,name='')=>(blob&&(blob.type==='image/svg+xml'||/svg\+xml/i.test(blob.type||'')))||/\.svg$/i.test(name||'');
 async function encodeJPEG(src,max,q){const bmp=await createImageBitmap(src);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);bmp.close?.();return c.toDataURL('image/jpeg',q)}
 async function fitDataURL(blob,sizes=[1200,1000,800,640,480],quals=[.82,.72,.62,.5]){let last;
@@ -215,9 +216,13 @@ class FirebaseStore extends BaseStore{
  async dequeue(id){await this.fs.deleteDoc(this._d(this.cq,id))}
  async setQueueStatus(id,status){const x=this.q.get(id);if(!x||(x.status||'fila')===status)return;this.q.set(id,{...x,status});this.emit();await this.fs.updateDoc(this._d(this.cq,id),{status})}/* status is not a tracked modification: no mods.* write, no glow */
  async setSpec(id,spec){const x=this.p.get(id);(this._specHold=this._specHold||new Map()).set(id,Date.now()+6000);if(x)this.p.set(id,{...x,spec});try{await this.fs.updateDoc(this._d(this.cp,id),{spec})}finally{this._specHold.set(id,Date.now()+1800)}}/* v18o: enquanto salvo, o eco antigo do servidor não sobrescreve o que está na tela *//* v18n: só o campo 'spec' */
- async addPhoto(folderId,blob,name='',size=0){const id=uid();const [data,thumb]=await Promise.all([fitDataURL(blob),encodeJPEG(blob,300,.7)]);
+ async addPhoto(folderId,blob,name='',size=0){const id=uid();const sz=Number(size)>0?Number(size):(blob&&blob.size)||0;
+  if(isSvgBlob(blob,name)){const file=blob.type==='image/svg+xml'?blob:new Blob([blob],{type:'image/svg+xml'});const data=await blobToDataURL(file);const thumb=await svgThumb(file);const CH=700000,n=Math.max(1,Math.ceil(data.length/CH));
+   if(n>1){for(let i=0;i<n;i++)await this.fs.setDoc(this._d(this.cd,id+'_c'+i),{data:data.slice(i*CH,(i+1)*CH),part:i,of:n})}else{await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data)}
+   const x={folderId,name,note:'',createdAt:Date.now(),mime:'image/svg+xml',kind:'svg'};if(thumb)x.thumb=thumb;if(n>1)x.chunks=n;if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
+  const [data,thumb]=await Promise.all([fitDataURL(blob),encodeJPEG(blob,300,.7)]);
   await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data);
-  const x={folderId,name,note:'',createdAt:Date.now(),thumb};const sz=Number(size)>0?Number(size):(blob&&blob.size)||0;if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
+  const x={folderId,name,note:'',createdAt:Date.now(),thumb};if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
  async updateNote(id,note){const x=this.p.get(id)||{};if((x.note||'')===note)return;const old=new Set(noteLines(x.note)),om=x.noteMods||{},nm={};
   for(const l of noteLines(note)){const h=lineHash(l);nm[h]=old.has(l)&&om[h]?om[h]:this._M()}
   this.p.set(id,{...x,note,noteMods:nm});await this.fs.updateDoc(this._d(this.cp,id),{note,noteMods:nm})}
@@ -405,6 +410,7 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
    e.querySelectorAll('.frame,.l-txt').forEach(h=>h.addEventListener('pointerdown',ev=>{if(ev.button!==0||ev.target.closest('input,textarea,select,button,.ren'))return;e.draggable=true}));
    const mb=document.createElement('div');mb.className='mbar';const tb=e.querySelector('.tech');tb.before(mb);mb.append(tb);
    {const wrap=$(`<span class="ia-wrap${IA_BUSY.has(p.id)?' busy':''}"><button type="button" class="ia-b" title="Enviar esta imagem para a IA (ChatGPT)" aria-label="IA">IA</button><i class="ia-ring" aria-hidden="true"></i></span>`);const ia=wrap.querySelector('.ia-b');ia.draggable=false;ia.onclick=ev=>{ev.stopPropagation();runIA(store.photo(p.id)||p,ia)};mb.append(wrap)}
+   {const wrap=$(`<span class="vet-wrap${VET_BUSY.has(p.id)?' busy':''}"><button type="button" class="vet-b" title="Enviar esta imagem para o Vectorizer.AI" aria-label="Vetorizar">VET</button><i class="ia-ring" aria-hidden="true"></i></span>`);const vb=wrap.querySelector('.vet-b');vb.draggable=false;vb.onclick=ev=>{ev.stopPropagation();runVET(store.photo(p.id)||p,vb)};mb.append(wrap)}
   }
   dragSource(e,{type:'photo',id:p.id});box.append(e)}
  };
@@ -509,6 +515,50 @@ async function runIA(p,btn){if(editing||!p||IA_BUSY.has(p.id))return;
   toast(`IA: ${n} imagem${n===1?'':'ns'} nova${n===1?'':'s'} na pasta “${store.folder(fid)?.name||''}” (a original foi mantida)`)}
  catch(err){console.warn('IA:',err);toast('IA: '+(err&&err.message||'não deu certo'))}
  finally{IA_BUSY.delete(p.id);paint()}}
+/* v18q: botão VET — envia a imagem ao Vectorizer.AI pelo JC Chat Bridge (navegador escondido), em QUALQUER modo, baixa o SVG empilhado (Uso geral) e tira todos os contornos. A original nunca é trocada nem apagada. */
+const VET_BUSY=new Set();
+function svgSemContorno(txt){
+ const SHAPE=/^(?:path|rect|circle|ellipse|polygon|polyline|line|g|svg|text|tspan|textPath)$/i;
+ const so=e=>/\bfill\s*=\s*["']none["']/i.test(e)&&/\bstroke\s*=\s*["'](?!none)/i.test(e)&&!/\bfill\s*=\s*["'](?!none)/i.test(e);
+ const limparStyle=st=>{const parts=String(st).split(';').map(x=>x.trim()).filter(Boolean),out=[];for(const p of parts){const k=p.split(':')[0].trim().toLowerCase();if(k==='stroke'||k.startsWith('stroke-'))continue;out.push(p)}out.push('stroke:none');return out.join(';')};
+ const limparTag=tag=>{const self=/\/>$/.test(tag);const m=tag.match(/^<([a-zA-Z][\w:-]*)\b([^>]*)>$/);if(!m)return tag;const name=m[1];let at=(m[2]||'').replace(/\/\s*$/,''),style=null;
+  at=at.replace(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i,(_,a,b)=>{style=limparStyle(a||b||'');return''});
+  at=at.replace(/\sstroke(?:-[a-z-]+)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,'');
+  if(SHAPE.test(name)){at+=' stroke="none"';at+=' style="'+(style||'stroke:none')+'"'}else if(style)at+=' style="'+style+'"';
+  return '<'+name+at+(self?'/>':'>')};
+ let s=String(txt||'');
+ s=s.replace(/<g\b([^>]*)>((?:(?!<g\b)[\s\S])*?)<\/g>/gi,(m,at,dentro)=>{if(!/\bfill\s*=\s*["']none["']/i.test(at)||/<g\b/i.test(dentro))return m;const els=dentro.match(/<[a-z][^>]*>/gi)||[];if(!els.length)return m;for(const e of els)if(!/^<(path|line|polyline|polygon|rect|circle|ellipse)\b/i.test(e)||!/\bstroke\s*=/i.test(e)||/\bfill\s*=\s*["'](?!none)/i.test(e))return m;return''});
+ s=s.replace(/<(path|line|polyline|polygon|rect|circle|ellipse)\b[^>]*\/>/gi,e=>so(e)?'':e);
+ s=s.replace(/<(path|line|polyline|polygon|rect|circle|ellipse)\b[^>]*>\s*<\/\1>/gi,e=>so(e)?'':e);
+ s=s.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,b=>b.replace(/stroke(?:-[a-z-]+)?\s*:[^;}{]+;?/gi,m=>/^\s*stroke\s*:/i.test(m)?'stroke:none;':''));
+ s=s.replace(/<([a-zA-Z][\w:-]*)\b[^>]*\/?>/g,tg=>/^<(?:\?|!|style\b)/i.test(tg)?tg:limparTag(tg));
+ return s}
+window.__svgSemContorno=svgSemContorno;
+function vetErr(err){const c=err&&err.code;if(c==='login')return'Entre no Vectorizer pelo LOGIN.bat (no PC).';return(err&&err.message)||'não deu certo'}
+async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
+ const BR=(localStorage.getItem('jc-bridge-url')||(window.__JC_LAN?location.origin+'/bridge':'http://127.0.0.1:47821')).replace(/\/$/,''),LOOP=/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BR);
+ const fT=(u,o={},ms=8000)=>{const c=new AbortController(),tm=setTimeout(()=>c.abort(),ms);return fetch(u,LOOP?{...o,signal:c.signal,targetAddressSpace:'loopback'}:{...o,signal:c.signal}).finally(()=>clearTimeout(tm))};
+ const asURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+ VET_BUSY.add(p.id);const paint=()=>document.querySelectorAll(`.ph[data-photo="${p.id}"] .vet-wrap`).forEach(w=>{const on=VET_BUSY.has(p.id);w.classList.toggle('busy',on);const b=w.querySelector('.vet-b');if(b)b.title=on?'Vetorizando… (pode levar alguns minutos)':'Enviar esta imagem para o Vectorizer.AI'});paint();
+ try{const src=store.fullURL?await store.fullURL(p):store.photoURL(p);let blob=await (await fetch(src)).blob();
+  if(blob.size>12e6){const bm=await createImageBitmap(blob),s=Math.min(1,2560/Math.max(bm.width,bm.height)),cv=document.createElement('canvas');cv.width=Math.round(bm.width*s);cv.height=Math.round(bm.height*s);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(bm,0,0,cv.width,cv.height);blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92))}
+  const card='vet-'+p.id+'-'+Date.now().toString(36),deadline=Date.now()+900000;
+  const job=async body=>{let r;try{r=await fT(BR+'/vec',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card,cardName:dispName(p),...body})},60000)}catch(e){throw new Error('O programa do PC (JC Chat Bridge) não respondeu. Ligue o PC ou rode o INSTALAR.bat.')}
+   const j=await r.json();if(!j.ok)throw Object.assign(new Error(j.error||'Falha no Vectorizer'),{code:j.code});let s;
+   for(;;){await new Promise(r=>setTimeout(r,1000));if(Date.now()>deadline)throw new Error('O Vectorizer demorou demais.');try{s=await (await fT(BR+'/job?id='+j.job,{cache:'no-store'},5000)).json()}catch(e){if(Date.now()>deadline)throw new Error('O Vectorizer demorou demais.');continue}
+    if(s.status==='pronto'||s.status==='erro')break}
+   if(s.status==='erro')throw Object.assign(new Error(s.error||'O Vectorizer não conseguiu vetorizar'),{code:s.code});return s};
+  await job({acao:'vetorizar',nome:dispName(p),imagem:await asURL(blob)});
+  const done=await job({acao:'download',empilhamento:'stacked'});
+  const url=done.vec&&done.vec.svg&&done.vec.svg.url;if(!url)throw new Error('O Vectorizer não entregou o SVG.');
+  const raw=await (await fT(/^(https?:|data:|blob:)/.test(url)?url:BR+url,{},60000)).text();
+  if(!/<svg[\s>]/i.test(raw))throw new Error('O arquivo do Vectorizer não é um SVG.');
+  const out=new Blob([svgSemContorno(raw)],{type:'image/svg+xml'});
+  const fid=(store.homeOf&&store.homeOf(p.id))||p.folderId,base=baseName(p.title||p.name||'Foto');
+  await store.addPhoto(fid,out,`${base}_vetor.svg`,out.size);
+  toast(`Vetor salvo na pasta “${store.folder(fid)?.name||''}” (a original foi mantida)`)}
+ catch(err){console.warn('VET:',err);toast('Vetor: '+vetErr(err))}
+ finally{VET_BUSY.delete(p.id);paint()}}
 async function openAI(p){if(editing)return;try{const m=await import('./aichat.js?v=18i');const f=store.folder(store.homeOf?store.homeOf(p.id):p.folderId);m.openAIChat({store,photo:p,name:dispName(p),folderName:f?f.name:'',clientId:CLIENT_ID})}catch(e){console.warn('chat IA:',e);toast('Não consegui abrir o chat da IA')}}
 async function openQuickAI(){try{const m=await import('./aichat.js?v=18i');m.openAIChat({store,photo:null,name:'Chat rápido de IA',folderName:'',clientId:CLIENT_ID,ephemeral:true})}catch(e){console.warn('chat IA rápido:',e);toast('Não consegui abrir o chat da IA')}}
 function lightbox(id){const p=typeof id==='object'?id:store.photo(id);if(!p)return;const lb=$(`<div class="lb"><button class="x" title="Fechar">×</button><img src="${store.photoURL(p)}">${p.note?`<div class="cap">${esc(p.note)}</div>`:''}</div>`);

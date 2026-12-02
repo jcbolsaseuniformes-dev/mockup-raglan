@@ -1043,7 +1043,7 @@ body.pastas-list .lf .ph .ia-b.busy span{display:none}
 body.pastas-list .lf .ph .ia-b.busy .ia-sp{display:block}
 body.pastas-list .lf .ph .ia-b.busy{cursor:progress;border-color:#7dd3fc}
 @keyframes iaspin{to{transform:rotate(360deg)}}
-@media (min-width:901px){body.pastas-list .lf .ph .l-txt{max-width:calc(50% - 170px)}}
+@media (min-width:901px){body.pastas-list .lf .ph .l-txt{max-width:calc(50% - 210px)}}
 @media (max-width:900px){body.pastas-list .lf .ph .mbar{position:static;transform:none;order:8;flex-basis:100%;margin:12px 0 0 74px}}
 /* Descrição: tabela igual à do pedido (1ª aba) à esquerda, anotações à direita */
 body.pastas-list .lf .ph .note.open{max-height:1200px}
@@ -1088,3 +1088,11 @@ body.pastas-list .lf .ph .ia-wrap.busy .ia-ring{display:block}
 body.pastas-list .lf .ph .ia-wrap.busy .ia-b{cursor:progress}
 .m-modes{flex-wrap:wrap;justify-content:flex-start}
 .m-modes .m-btn{min-width:110px}
+
+/* ===== v18q: botão VET ao lado do IA (mesmo quadrado e anel azul) ===== */
+body.pastas-list .lf .ph .vet-b{position:relative;width:28px;height:28px;padding:0;flex:none;border-radius:9px;border:1.5px solid #2f8cff;background:linear-gradient(180deg,rgba(30,38,54,.96),rgba(16,21,32,.96));box-shadow:0 0 10px rgba(40,130,255,.45);color:#dfe8f5;font:800 11px/1 Nunito,sans-serif;letter-spacing:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+body.pastas-list .lf .ph .vet-b:hover{background:rgba(255,255,255,.1);color:#fff}
+body.pastas-list .lf .ph .vet-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;height:28px}
+body.pastas-list .lf .ph .vet-wrap .ia-ring{display:none;position:absolute;top:calc(100% + 4px);left:50%;width:16px;height:16px;margin:0 0 0 -8px;box-sizing:border-box;border:2px solid rgba(47,140,255,.28);border-top-color:#2f8cff;border-radius:50%;animation:iaspin .7s linear infinite;pointer-events:none;z-index:4}
+body.pastas-list .lf .ph .vet-wrap.busy .ia-ring{display:block}
+body.pastas-list .lf .ph .vet-wrap.busy .vet-b{cursor:progress;border-color:#2f8cff}
