@@ -1074,3 +1074,17 @@ body.pastas-list .lf .ph .pt-pos .pf-r{display:inline-flex;align-items:center;ga
  body.pastas-list .lf .ph .ptb .trash{width:34px;height:32px}
  body.pastas-list .lf .ph .note.open{max-height:1600px}
 }
+
+/* ===== v18p: tabela sem Ações; DTF só quantidade; anel da IA abaixo do botão ===== */
+body.pastas-list .lf .ph .ptb th.c-ac,body.pastas-list .lf .ph .ptb td:has(.trash),body.pastas-list .lf .ph .ptb .trash{display:none}
+body.pastas-list .lf .ph .ptb.no-nome .c-nome,body.pastas-list .lf .ph .ptb.no-num .c-num,body.pastas-list .lf .ph .ptb.no-tam .c-tam{display:none}
+/* anel azul logo abaixo do botão IA (o texto IA permanece visível) */
+body.pastas-list .lf .ph .ia-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;height:28px}
+body.pastas-list .lf .ph .ia-b .ia-sp,body.pastas-list .lf .ph .ia-b.busy span{display:none}
+body.pastas-list .lf .ph .ia-b.busy{border-color:#2f8cff}
+body.pastas-list .lf .ph .ia-b{position:relative}
+body.pastas-list .lf .ph .ia-ring{display:none;position:absolute;top:calc(100% + 4px);left:50%;width:16px;height:16px;margin:0 0 0 -8px;box-sizing:border-box;border:2px solid rgba(47,140,255,.28);border-top-color:#2f8cff;border-radius:50%;animation:iaspin .7s linear infinite;pointer-events:none;z-index:4}
+body.pastas-list .lf .ph .ia-wrap.busy .ia-ring{display:block}
+body.pastas-list .lf .ph .ia-wrap.busy .ia-b{cursor:progress}
+.m-modes{flex-wrap:wrap;justify-content:flex-start}
+.m-modes .m-btn{min-width:110px}
