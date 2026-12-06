@@ -514,7 +514,8 @@ async function runIA(p,btn){if(editing||!p||IA_BUSY.has(p.id))return;
   const fid=(store.homeOf&&store.homeOf(p.id))||p.folderId,base=baseName(p.title||p.name||'Foto');let n=0;
   for(const u of imgs.slice(0,4)){const b=await (await fT(/^(https?:|data:|blob:)/.test(u)?u:BR+u,{},60000)).blob();const ext=(b.type.split('/')[1]||'png').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'')||'png';n++;await store.addPhoto(fid,b,`${base}_IA${n>1?n:''}.${ext}`,b.size,{parentId:p.id,resKind:'ia'})}
   /* v18r: o nome mostrado da original passa a ser o nome do arquivo que o ChatGPT deu à imagem gerada (só o nome exibido; nada é apagado) */
-  const nmG=String(((s.reply&&s.reply.nomes)||[])[0]||'').replace(/[\\/:*?"<>|]/g,'_').trim();let renom='';
+  /* v18t: o ChatGPT entrega a imagem como blob (sem cabeçalho); o bridge 1.1.7 lê o nome sugerido no botão de baixar. Só vale nome com sentido (não "image", "download", código); sem extensão. Sem nome útil: mantém o nome atual. */
+  const nmG=((s.reply&&s.reply.nomes)||[]).map(x=>String(x||'').replace(/[\\/:*?"<>|]/g,'_').replace(/\.(png|jpe?g|webp|gif)$/i,'').replace(/\s+/g,' ').trim()).find(x=>x.length>=2&&!/^(image|imagem|download|file|arquivo|blob|untitled|sem t[ií]tulo|unnamed)[\s_()-]*\d*[\s_()-]*$/i.test(x)&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x))||'';let renom='';
   if(nmG&&nmG!==(store.photo(p.id)?.title||'')){try{await store.setTitle('photo',p.id,nmG);renom=nmG}catch(e){console.warn('renomear:',e)}}
   toast(`IA: ${n} imagem${n===1?'':'ns'} nova${n===1?'':'s'} na linha da original${renom?` — nome agora “${renom}”`:' (o ChatGPT não informou o nome do arquivo; nome mantido)'}`,renom?6000:7000)}
  catch(err){console.warn('IA:',err);toast('IA: '+(err&&err.message||'não deu certo'))}
@@ -538,6 +539,98 @@ function svgSemContorno(txt){
  s=s.replace(/<([a-zA-Z][\w:-]*)\b[^>]*\/?>/g,tg=>/^<(?:\?|!|style\b)/i.test(tg)?tg:limparTag(tg));
  return s}
 window.__svgSemContorno=svgSemContorno;
+/* v18t: tira o FUNDO do SVG vetorizado (cor-chave que a IA recebeu: #00FF00, senão #FF00FF, senão #00FFFF; tolerância ~60 no RGB).
+   Apaga a forma de fundo e todas as formas dessa cor. Os "furos" (miolo de letras: forma da cor do fundo desenhada por cima de outra forma)
+   viram FURO de verdade (caminho composto, fill-rule evenodd) na forma que está por baixo — assim o miolo fica vazado, não preenchido.
+   Sem cor-chave: só some a forma de baixo se ela for claramente um fundo (retângulo que cobre o quadro todo). Senão, não mexe em nada. */
+function svgSemFundo(txt,opt){
+ opt=opt||{};const TOL=opt.tol||60,KEYS=[[0,255,0],[255,0,255],[0,255,255]];
+ const src=String(txt||''),res={svg:src,fundo:null,removidas:0,furos:0,parciais:0,motivo:''};
+ const NAMED={black:[0,0,0],white:[255,255,255],lime:[0,255,0],magenta:[255,0,255],fuchsia:[255,0,255],cyan:[0,255,255],aqua:[0,255,255]};
+ const parseCor=s=>{s=String(s||'').trim().toLowerCase();let m;
+  if(m=/^#([0-9a-f]{6})([0-9a-f]{2})?$/.exec(s))return[parseInt(m[1].slice(0,2),16),parseInt(m[1].slice(2,4),16),parseInt(m[1].slice(4,6),16)];
+  if(m=/^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s))return[parseInt(m[1]+m[1],16),parseInt(m[2]+m[2],16),parseInt(m[3]+m[3],16)];
+  if(m=/^rgba?\(\s*([\d.]+%?)\s*[, ]\s*([\d.]+%?)\s*[, ]\s*([\d.]+%?)/.exec(s))return[m[1],m[2],m[3]].map(v=>/%$/.test(v)?Math.round(parseFloat(v)*2.55):Math.round(parseFloat(v)));
+  return NAMED[s]||null};
+ const dist=(a,b)=>Math.sqrt((a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2);
+ if(/<g\b[^>]*\stransform\s*=/i.test(src)){res.motivo='transform';return res}
+ const re=/<(path|rect|ellipse|circle|polygon)\b[^>]*?(?:\/>|>\s*<\/\1>)/gi;const els=[];let m;
+ while((m=re.exec(src))){const tag=m[0],at=m[0];const attr=n=>{const r=new RegExp('(?:^|[\\s"\'])'+n+'\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')','i').exec(at);return r?(r[1]!==undefined?r[1]:r[2]):null};
+  let fill=attr('fill');const st=attr('style');if(st){const f=/(?:^|;)\s*fill\s*:\s*([^;]+)/i.exec(st);if(f)fill=f[1].trim()}
+  els.push({i:els.length,kind:m[1].toLowerCase(),start:m.index,end:m.index+tag.length,tag,d:attr('d'),x:attr('x'),y:attr('y'),w:attr('width'),h:attr('height'),cx:attr('cx'),cy:attr('cy'),rx:attr('rx'),ry:attr('ry'),r:attr('r'),pts:attr('points'),tr:attr('transform'),fill,cor:parseCor(fill),del:false,add:[],poly:null,bb:null})}
+ if(els.some(e=>e.tr&&(e.kind==='path'||e.kind==='rect'))){res.motivo='transform';return res}
+ if(!els.length){res.motivo='sem formas';return res}
+ const num=s=>{const r=String(s||'').match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi);return r?r.map(Number):[]};
+ // d -> lista de subcaminhos (polilinhas) + se é "só retas"
+ function achatar(d){const toks=String(d||'').match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g)||[];const subs=[];let cur=null,x=0,y=0,sx=0,sy=0,cmd='',i=0,retas=true;
+  const P=(a,b)=>{cur.push([a,b])};const n=()=>parseFloat(toks[i++]);
+  const novo=()=>{cur=[];subs.push(cur)};
+  while(i<toks.length){let t=toks[i];if(/[a-zA-Z]/.test(t)){cmd=t;i++;if(cmd==='Z'||cmd==='z'){if(cur){x=sx;y=sy}continue}}else if(!cmd){break}
+   const rel=cmd===cmd.toLowerCase(),C=cmd.toUpperCase();
+   if(C==='M'){let a=n(),b=n();if(rel){a+=x;b+=y}x=a;y=b;sx=a;sy=b;novo();P(x,y);cmd=rel?'l':'L'}
+   else if(C==='L'){let a=n(),b=n();if(rel){a+=x;b+=y}x=a;y=b;if(!cur)novo();P(x,y)}
+   else if(C==='H'){let a=n();if(rel)a+=x;x=a;if(!cur)novo();P(x,y)}
+   else if(C==='V'){let b=n();if(rel)b+=y;y=b;if(!cur)novo();P(x,y)}
+   else if(C==='C'){retas=false;let a=[n(),n(),n(),n(),n(),n()];if(rel)a=a.map((v,k)=>v+(k%2?y:x));const[x1,y1,x2,y2,x3,y3]=a;for(let k=1;k<=8;k++){const s=k/8,u=1-s;P(u*u*u*x+3*u*u*s*x1+3*u*s*s*x2+s*s*s*x3,u*u*u*y+3*u*u*s*y1+3*u*s*s*y2+s*s*s*y3)}x=x3;y=y3}
+   else if(C==='S'){retas=false;let a=[n(),n(),n(),n()];if(rel)a=a.map((v,k)=>v+(k%2?y:x));P(a[0],a[1]);P(a[2],a[3]);x=a[2];y=a[3]}
+   else if(C==='Q'){retas=false;let a=[n(),n(),n(),n()];if(rel)a=a.map((v,k)=>v+(k%2?y:x));const[x1,y1,x2,y2]=a;for(let k=1;k<=6;k++){const s=k/6,u=1-s;P(u*u*x+2*u*s*x1+s*s*x2,u*u*y+2*u*s*y1+s*s*y2)}x=x2;y=y2}
+   else if(C==='T'){retas=false;let a=n(),b=n();if(rel){a+=x;b+=y}x=a;y=b;P(x,y)}
+   else if(C==='A'){retas=false;n();n();n();n();n();let a=n(),b=n();if(rel){a+=x;b+=y}x=a;y=b;P(x,y)}
+   else{i++}}
+  return{subs:subs.filter(s=>s.length>1),retas}}
+ function geo(e){if(e.poly)return e.poly;let r;
+  if(e.kind==='path')r=achatar(e.d);
+  else if(e.kind==='rect'){const x=parseFloat(e.x)||0,y=parseFloat(e.y)||0,w=parseFloat(e.w)||0,h=parseFloat(e.h)||0;r={subs:[[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]],retas:true}}
+  else{let pts=[],retas=false;
+   if(e.kind==='polygon'){const n=num(e.pts);for(let k=0;k+1<n.length;k+=2)pts.push([n[k],n[k+1]]);retas=true}
+   else{const cx=parseFloat(e.cx)||0,cy=parseFloat(e.cy)||0,rx=parseFloat(e.rx!==null?e.rx:e.r)||0,ry=parseFloat(e.ry!==null?e.ry:e.r)||0;for(let k=0;k<24;k++){const a=k/24*2*Math.PI;pts.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)])}}
+   if(e.tr)pts=aplicaTr(e.tr,pts);
+   r={subs:pts.length>2?[pts]:[],retas};e.d=pts.length>2?'M '+pts.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join(' L ')+' Z':null}
+  let a=1e18,b=1e18,c=-1e18,d=-1e18;for(const s of r.subs)for(const p of s){if(p[0]<a)a=p[0];if(p[1]<b)b=p[1];if(p[0]>c)c=p[0];if(p[1]>d)d=p[1]}
+  e.poly=r;e.bb=r.subs.length?[a,b,c,d]:null;return r}
+ function aplicaTr(tr,pts){const L=[];String(tr).replace(/(matrix|translate|scale|rotate)\s*\(([^)]*)\)/gi,(m0,n,a)=>{L.push([n.toLowerCase(),num(a)]);return m0});
+  let M=[1,0,0,1,0,0];const mul=(A,B)=>[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]]; // M=M*T (ordem do SVG: da esquerda p/ direita)
+  for(const[n,a]of L){let T=[1,0,0,1,0,0];if(n==='matrix'&&a.length>=6)T=a.slice(0,6);else if(n==='translate')T=[1,0,0,1,a[0]||0,a[1]||0];else if(n==='scale')T=[a[0],0,0,a.length>1?a[1]:a[0],0,0];else if(n==='rotate'){const r=(a[0]||0)*Math.PI/180,c=Math.cos(r),s=Math.sin(r);T=[c,s,-s,c,0,0];if(a.length>=3)T=mul(mul([1,0,0,1,a[1],a[2]],T),[1,0,0,1,-a[1],-a[2]])}M=mul(M,T)}
+  return pts.map(p=>[M[0]*p[0]+M[2]*p[1]+M[4],M[1]*p[0]+M[3]*p[1]+M[5]])}
+ const dentro=(subs,px,py)=>{let ins=false;for(const s of subs){for(let i=0,j=s.length-1;i<s.length;j=i++){const xi=s[i][0],yi=s[i][1],xj=s[j][0],yj=s[j][1];if((yi>py)!==(yj>py)&&px<(xj-xi)*(py-yi)/(yj-yi)+xi)ins=!ins}}return ins};
+ // quadro
+ let vb=null;const sv=/<svg\b[^>]*>/i.exec(src);if(sv){const v=/viewBox\s*=\s*["']\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)/i.exec(sv[0]);if(v)vb=[+v[1],+v[2],+v[3],+v[4]];else{const w=/\swidth\s*=\s*["']([\d.]+)/i.exec(sv[0]),h=/\sheight\s*=\s*["']([\d.]+)/i.exec(sv[0]);if(w&&h)vb=[0,0,+w[1],+h[1]]}}
+ for(const e of els)geo(e);
+ if(!vb){let a=1e18,b=1e18,c=-1e18,d=-1e18;for(const e of els)if(e.bb){a=Math.min(a,e.bb[0]);b=Math.min(b,e.bb[1]);c=Math.max(c,e.bb[2]);d=Math.max(d,e.bb[3])}vb=[a,b,c-a,d-b]}
+ const cobre=(e,f)=>e.bb&&(e.bb[2]-e.bb[0])>=f*vb[2]&&(e.bb[3]-e.bb[1])>=f*vb[3];
+ const solidas=els.filter(e=>e.cor&&e.bb);
+ let bg=null,key=null,modo='';
+ // (a) forma de baixo que cobre o quadro e tem a cor de uma chave
+ const base=solidas.find(e=>cobre(e,.97));
+ if(base){for(const k of KEYS)if(dist(base.cor,k)<=TOL){bg=base.cor;key=k;modo='chave';break}}
+ // (b) qualquer forma grande (>=90%) perto de uma chave, na ordem de preferência
+ if(!bg)for(const k of KEYS){const g=solidas.find(e=>dist(e.cor,k)<=TOL&&cobre(e,.9));if(g){bg=g.cor;key=k;modo='chave';break}}
+ const alvo=new Set();
+ if(bg){for(const e of solidas)if(dist(e.cor,bg)<=TOL||(key&&dist(e.cor,key)<=TOL))alvo.add(e)}
+ else{ // (c) sem chave: só o fundo óbvio = 1ª forma do desenho, retângulo que cobre o quadro todo
+  const p=els[0];if(p&&p.cor&&p.bb&&cobre(p,.98)&&p.poly.retas&&p.poly.subs.length===1&&p.poly.subs[0].length<=6){bg=p.cor;modo='retangulo';alvo.add(p)}}
+ if(!bg||!alvo.size){res.motivo='sem fundo claro';return res}
+ const manter=els.filter(e=>!alvo.has(e));if(!manter.length){res.motivo='tudo era fundo';return res}
+ // furos: forma-alvo desenhada POR CIMA de uma forma que fica => corta essa forma (evenodd)
+ if(modo==='chave'){
+  for(const H of els){if(!alvo.has(H)||!H.d||!H.bb)continue;
+   const pts=[];for(const s of H.poly.subs){const step=Math.max(1,Math.floor(s.length/6));for(let i=0;i<s.length;i+=step)pts.push(s[i])}
+   // ponto interior de H: média dos vértices (se estiver dentro de H), senão os próprios vértices
+   const cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;const teste=dentro(H.poly.subs,cx,cy)?pts.concat([[cx,cy]]):pts;
+   let alguem=false,parcial=false;
+   for(let k=H.i-1;k>=0;k--){const S=els[k];if(alvo.has(S)||S.kind!=='path'||!S.bb)continue;
+    if(S.bb[0]>H.bb[0]+1e-6||S.bb[1]>H.bb[1]+1e-6||S.bb[2]<H.bb[2]-1e-6||S.bb[3]<H.bb[3]-1e-6){ // bbox não contém: pode ser sobreposição parcial
+     if(S.bb[0]<H.bb[2]&&S.bb[2]>H.bb[0]&&S.bb[1]<H.bb[3]&&S.bb[3]>H.bb[1]&&teste.some(p=>dentro(S.poly.subs,p[0],p[1])))parcial=true;continue}
+    const n=teste.filter(p=>dentro(S.poly.subs,p[0],p[1])).length;
+    if(n===teste.length){S.add.push(H.d);alguem=true}else if(n>0)parcial=true}
+   if(alguem)res.furos++;else if(parcial){res.parciais++;if(opt.dbg)(res.dbg=res.dbg||[]).push({H:H.i,kind:H.kind,bb:H.bb.map(v=>Math.round(v)),n:teste.length,cand:els.slice(0,H.i).filter(S=>!alvo.has(S)&&S.bb&&S.bb[0]<H.bb[2]&&S.bb[2]>H.bb[0]&&S.bb[1]<H.bb[3]&&S.bb[3]>H.bb[1]).slice(-3).map(S=>({i:S.i,k:S.kind,bb:S.bb.map(v=>Math.round(v)),ins:teste.filter(p=>dentro(S.poly.subs,p[0],p[1])).length}))})}}}
+ // reescreve
+ let out='',pos=0;
+ for(const e of els){out+=src.slice(pos,e.start);pos=e.end;if(alvo.has(e)){res.removidas++;continue}
+  if(e.add.length){let t=e.tag;t=t.replace(/\sd\s*=\s*("([^"]*)"|'([^']*)')/i,(mm,q,a,b)=>' d="'+(a!==undefined?a:b).replace(/\s+$/,'')+' '+e.add.join(' ')+'"');if(!/\sfill-rule\s*=/i.test(t))t=t.replace(/^<path\b/i,'<path fill-rule="evenodd" clip-rule="evenodd"');out+=t}else out+=e.tag}
+ out+=src.slice(pos);
+ res.svg=out;res.fundo='#'+bg.map(v=>Math.max(0,Math.min(255,v)).toString(16).padStart(2,'0')).join('');res.motivo=modo;return res}
+window.__svgSemFundo=svgSemFundo;
 function vetErr(err){const c=err&&err.code;if(c==='login')return'Entre no Vectorizer pelo LOGIN.bat (no PC).';return(err&&err.message)||'não deu certo'}
 async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
  const BR=(localStorage.getItem('jc-bridge-url')||(window.__JC_LAN?location.origin+'/bridge':'http://127.0.0.1:47821')).replace(/\/$/,''),LOOP=/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BR);
@@ -560,7 +653,8 @@ async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
   const url=done.vec&&done.vec.svg&&done.vec.svg.url;if(!url)throw new Error('O Vectorizer não entregou o SVG.');
   const raw=await (await fT(/^(https?:|data:|blob:)/.test(url)?url:BR+url,{},60000)).text();
   if(!/<svg[\s>]/i.test(raw))throw new Error('O arquivo do Vectorizer não é um SVG.');
-  const out=new Blob([svgSemContorno(raw)],{type:'image/svg+xml'});
+  const limpo=svgSemFundo(svgSemContorno(raw));/* v18t: tira o fundo (cor-chave da IA) antes de ir ao Corel; o SVG guardado já é o sem fundo */
+  const out=new Blob([limpo.svg],{type:'image/svg+xml'});
   const fid=(store.homeOf&&store.homeOf(p.id))||p.folderId,base=baseName(p.title||p.name||'Foto');
   await store.addPhoto(fid,out,`${base}_vetor.svg`,out.size,{parentId:p.id,resKind:'svg',...(iaQ?{srcId:iaQ.id}:{})});
   const pasta=store.folder(fid)?.name||'';
@@ -568,11 +662,12 @@ async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
   try{specFlush.forEach(f=>f());const fresh=store.photo(p.id)||p,qtd=specRows(fresh).reduce((a,r)=>a+(parseInt(r.q,10)||0),0)||1;
    const iaList=[];for(const q of (((resOf(fresh).ia)||{}).list||[])){const nm=q.title||q.name||'';try{const u=store.fullURL?await store.fullURL(q):store.photoURL(q);const b=await (await fetch(u)).blob();iaList.push({nome:q.name||nm,data:await asURL(b)})}catch(e){console.warn('IA anexo:',e)}}
    const extO=(origBlob.type.split('/')[1]||'png').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'')||'png';
-   const res=await job({acao:'enviados',nome:base,svg:await out.text(),qtd,original:{nome:/\.[a-z0-9]{2,5}$/i.test(p.name||'')?p.name:base+'.'+extO,data:await asURL(origBlob)},ia:iaList},300000);
+   const nomePng=String(dispName(fresh)||base).replace(/\.(png|jpe?g|webp|gif|svg)$/i,'');/* v18t: PNG 600 dpi em Pré rip = "<qtd>x - <nome mostrado no site>" */
+   const res=await job({acao:'enviados',nome:base,nomePng,svg:await out.text(),qtd,original:{nome:/\.[a-z0-9]{2,5}$/i.test(p.name||'')?p.name:base+'.'+extO,data:await asURL(origBlob)},ia:iaList},300000);
    const en=res.vec&&res.vec.enviados;if(!en)throw new Error('O PC não confirmou.');
    const dia=(en.pasta||'').split(/[\\/]/).slice(-2).join(' / ');
    toast(en.corel&&en.corel.ok?`Vetor pronto (vetorizou ${via}): na linha da original, em Enviados WhatsApp (${dia}) e aberto no CorelDRAW (quantidade ${qtd})`:`Vetor salvo na linha da original (vetorizou ${via}) e em Enviados WhatsApp (${dia}), mas não abriu no CorelDRAW: ${(en.corel&&en.corel.erro)||'sem resposta'}`,9000)}
-  catch(e2){console.warn('VET enviados:',e2);toast(/acao invalida/i.test(e2.message||'')?`Vetor salvo na linha da original (vetorizou ${via}). Para enviar ao WhatsApp e ao CorelDRAW, atualize o JC Chat Bridge no PC (1.1.6).`:`Vetor salvo na linha da original (vetorizou ${via}), mas não foi enviado ao PC: ${vetErr(e2)}`,9000)}}
+  catch(e2){console.warn('VET enviados:',e2);toast(/acao invalida/i.test(e2.message||'')?`Vetor salvo na linha da original (vetorizou ${via}). Para enviar ao WhatsApp e ao CorelDRAW, atualize o JC Chat Bridge no PC (1.1.7).`:`Vetor salvo na linha da original (vetorizou ${via}), mas não foi enviado ao PC: ${vetErr(e2)}`,9000)}}
  catch(err){console.warn('VET:',err);toast('Vetor: '+vetErr(err))}
  finally{VET_BUSY.delete(p.id);paint()}}
 async function openAI(p){if(editing)return;try{const m=await import('./aichat.js?v=18i');const f=store.folder(store.homeOf?store.homeOf(p.id):p.folderId);m.openAIChat({store,photo:p,name:dispName(p),folderName:f?f.name:'',clientId:CLIENT_ID})}catch(e){console.warn('chat IA:',e);toast('Não consegui abrir o chat da IA')}}
