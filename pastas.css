@@ -1169,6 +1169,7 @@ body.pastas-list .lf .ph .rec-wrap.busy .rec-b{cursor:progress;border-color:#2f8
 }
 
 /* ===== v18w: Sublimação no visualizador (conta-gotas, camiseta para pintar, IA por parte, Pintar no Corel) ===== */
+/* v18x: fundo interno da gola no desenho segue a cor da Frente (só visualização no site). */
 .lb.lb-sub{flex-direction:row;align-items:stretch;justify-content:flex-start;gap:0;padding:0}
 .lb-sub .sub-view{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px 18px}
 .lb-sub .sub-imgw{position:relative;display:inline-block;line-height:0;max-width:100%}

@@ -1189,7 +1189,7 @@ const SUB_PARTES={frente:'Frente',costas:'Costas',mangaDir:'Manga direita',manga
 const SUB_LOGOS=[['1','Peito direito'],['2','Peito esquerdo'],['3','Manga esquerda'],['4','Manga direita']];
 const isSubItem=p=>!!p&&!p.resKind&&!p.parentId&&techOf(p).includes('sublimacao');
 function subPrompts(){let o={};try{o=JSON.parse(localStorage.getItem('jc-sub-prompts')||'{}')||{}}catch(e){}const r={};for(const k of SUB_KINDS)r[k]=typeof o[k]==='string'&&o[k].trim()?o[k]:SUB_PROMPTS_PADRAO[k];return r}
-function subRegiao(vista){const f=vista!=='costas';return{gola:'gola',dentro:'costas',corpo:f?'frente':'costas',mangaL:f?'mangaDir':'mangaEsq',mangaR:f?'mangaEsq':'mangaDir',ribL:f?'ribanaDir':'ribanaEsq',ribR:f?'ribanaEsq':'ribanaDir'}}
+function subRegiao(vista){const f=vista!=='costas';return{gola:'gola',dentro:'frente',corpo:f?'frente':'costas',mangaL:f?'mangaDir':'mangaEsq',mangaR:f?'mangaEsq':'mangaDir',ribL:f?'ribanaDir':'ribanaEsq',ribR:f?'ribanaEsq':'ribanaDir'}}
 const hex2=n=>n.toString(16).padStart(2,'0');
 function subEditorPrompts(){const cur=subPrompts();const m=$(`<div class="m-back sub-pe-back"><div class="modal glass sub-pe" role="dialog" aria-labelledby="sub-pe-t"><h3 id="sub-pe-t">Prompts da sublimação</h3>
  ${SUB_KINDS.map(k=>`<label class="sub-pe-l">${SUB_LBL[k]}<textarea data-k="${k}" rows="5" spellcheck="false">${esc(cur[k])}</textarea></label>`).join('')}
