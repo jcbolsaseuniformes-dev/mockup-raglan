@@ -1,3 +1,15 @@
+/* v18u: barra de rolagem escura e fina em TODO o site (sem a barra branca com setas do Windows/Chrome).
+   Regras globais com * para não regressar quando aparecer um container novo com overflow.
+   As barras das anotações (textarea) continuam com as regras específicas mais abaixo. */
+html{color-scheme:dark}
+*{scrollbar-width:thin;scrollbar-color:#8b97a8 transparent}
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:rgba(200,214,235,.28);border-radius:99px}
+*::-webkit-scrollbar-thumb:hover{background:rgba(200,214,235,.45)}
+*::-webkit-scrollbar-button{display:none;width:0;height:0}
+*::-webkit-scrollbar-corner{background:transparent}
+
 /* ===== Top tab bar ===== */
 .topbar{height:54px;display:flex;align-items:center;gap:10px;padding:0 18px;position:relative;z-index:20}
 .topbar .brand{font-weight:700;font-size:15px;color:#f2f5fa;margin-right:14px;letter-spacing:.2px}
@@ -1126,4 +1138,16 @@ body.pastas-list .lf .ph .res:empty{display:none}
 }
 @media (max-width:900px){
  body.pastas-list .lf .ph .res{order:9;flex:0 0 calc(100% - 74px);margin:10px 0 0 74px}
+}
+
+/* v18u: Recortado / Empilhado — pílula no canto superior direito do bloco do dia, na linha do cabeçalho */
+body.pastas-list fieldset.lf{position:relative}
+body.pastas-list .vet-modo{position:absolute;right:20px;top:0;transform:translateY(-50%);z-index:4;display:inline-flex;align-items:stretch;height:26px;padding:0;border-radius:9px;border:1.5px solid #2f8cff;background:linear-gradient(180deg,rgba(30,38,54,.96),rgba(16,21,32,.96));box-shadow:0 0 10px rgba(40,130,255,.45);overflow:hidden}
+body.pastas-list .vet-modo button{border:0;background:transparent;color:#9aa3b1;font:700 11.5px/26px Nunito,sans-serif;padding:0 11px;cursor:pointer;white-space:nowrap}
+body.pastas-list .vet-modo button:hover{color:#fff;background:rgba(255,255,255,.08)}
+body.pastas-list .vet-modo button.on{background:rgba(47,140,255,.32);color:#fff}
+@media (max-width:900px){
+ body.pastas-list .vet-modo{right:8px;height:24px}
+ body.pastas-list .vet-modo button{font:700 10px/24px Nunito,sans-serif;padding:0 7px}
+ body.pastas-list fieldset.lf.lf-cur:not(.is-empty)>legend.lf-lbl{max-width:calc(100% - 13em)}
 }

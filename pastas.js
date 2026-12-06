@@ -328,10 +328,15 @@ const HB_UP=`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke=
 function lfSibs(f){return store.folders(f.parentId??null).filter(x=>!x.isHistory&&(f.parentId||!x.isOrder))}
 /* v18l: lista — cada pasta é um retângulo com o nome no meio da borda ( ‹ Nome › ) */
 function lfEmptyBox(el,f,isCur){el.classList.add('is-empty');const lbl=el.querySelector(':scope > legend.lf-lbl');if(lbl){const d=document.createElement('div');d.className=lbl.className;for(const a of[...lbl.attributes])if(a.name!=='class')d.setAttribute(a.name,a.value);while(lbl.firstChild)d.append(lbl.firstChild);lbl.replaceWith(d);if(!isCur){d.onclick=()=>{if(!editing)go(f.id)};dragSource(d,{type:'folder',id:f.id});dropTarget(d,f.id)}}const sin=el.querySelector('.lf-in');sin.classList.add('empty');if(!sin.querySelector('.lf-empty'))sin.append($(`<div class="lf-empty">Pasta vazia</div>`));return el}
+function vetModo(){return localStorage.getItem('raglan-vet-modo')==='cutouts'?'cutouts':'stacked'}
+function vetModoBar(){const m=vetModo();const el=$(`<div class="vet-modo" role="group" aria-label="Modo do vetor"><button type="button" data-modo="cutouts"${m==='cutouts'?' class="on"':''} title="Recortado: as formas não se sobrepõem">Recortado</button><button type="button" data-modo="stacked"${m==='stacked'?' class="on"':''} title="Empilhado: formas uma sobre a outra (padrão)">Empilhado</button></div>`);
+ el.querySelectorAll('button').forEach(b=>{b.onclick=ev=>{ev.stopPropagation();localStorage.setItem('raglan-vet-modo',b.dataset.modo);el.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}});
+ return el}
 function lfMake(f,isCur){const sibs=f.isHistory?[]:lfSibs(f),i=sibs.findIndex(x=>x.id===f.id),pv=i>0?sibs[i-1]:null,nx=i>=0&&i<sibs.length-1?sibs[i+1]:null;
  const el=$(`<fieldset class="lf${isCur?' lf-cur':''}"><legend class="lf-lbl"${isCur?'':` data-folder="${f.id}" draggable="true"`} title="${esc(f.name)}"><span class="lf-lab"><button type="button" class="lf-a" data-s="p" aria-label="Pasta anterior"${pv?'':' disabled'}>${LF_CH('m15 18-6-6 6-6')}</button><span class="nm">${esc(f.name)}</span><button type="button" class="lf-a" data-s="n" aria-label="Próxima pasta"${nx?'':' disabled'}>${LF_CH('m9 18 6-6-6-6')}</button></span></legend><div class="lf-in"></div></fieldset>`);
  const lbl=el.querySelector('.lf-lbl');
  el.querySelectorAll('.lf-a').forEach(b=>{b.draggable=false;b.onclick=ev=>{ev.stopPropagation();const t=b.dataset.s==='p'?pv:nx;if(t&&!editing)go(t.id)}});
+ if(isCur)el.append(vetModoBar());/* v18u: Recortado / Empilhado no canto superior direito do bloco do dia */
  if(!isCur){lbl.onclick=()=>{if(!editing)go(f.id)};dragSource(lbl,{type:'folder',id:f.id});dropTarget(lbl,f.id)}
  return el}
 function go(id){cur=id||null;location.hash=cur?'#/pastas/'+cur:'#/pastas'}
@@ -539,10 +544,10 @@ function svgSemContorno(txt){
  s=s.replace(/<([a-zA-Z][\w:-]*)\b[^>]*\/?>/g,tg=>/^<(?:\?|!|style\b)/i.test(tg)?tg:limparTag(tg));
  return s}
 window.__svgSemContorno=svgSemContorno;
-/* v18t: tira o FUNDO do SVG vetorizado (cor-chave que a IA recebeu: #00FF00, senão #FF00FF, senão #00FFFF; tolerância ~60 no RGB).
-   Apaga a forma de fundo e todas as formas dessa cor. Os "furos" (miolo de letras: forma da cor do fundo desenhada por cima de outra forma)
-   viram FURO de verdade (caminho composto, fill-rule evenodd) na forma que está por baixo — assim o miolo fica vazado, não preenchido.
-   Sem cor-chave: só some a forma de baixo se ela for claramente um fundo (retângulo que cobre o quadro todo). Senão, não mexe em nada. */
+/* v18u: tira o FUNDO do SVG vetorizado. Primeiro tenta as cores-chave da IA (#00FF00, #FF00FF, #00FFFF, tolerância ~60 no RGB).
+   Se não houver chave, usa a forma de baixo que cobre (quase) o quadro inteiro — qualquer cor (azul-escuro, vinho, etc.).
+   Apaga essa forma e todas as formas dessa cor. Os "furos" (miolo de letras) viram FURO de verdade (evenodd) na forma de baixo.
+   Formas com transform (ellipse/rect) são consideradas; só aborta se um <g> inteiro estiver transformado. */
 function svgSemFundo(txt,opt){
  opt=opt||{};const TOL=opt.tol||60,KEYS=[[0,255,0],[255,0,255],[0,255,255]];
  const src=String(txt||''),res={svg:src,fundo:null,removidas:0,furos:0,parciais:0,motivo:''};
@@ -558,7 +563,6 @@ function svgSemFundo(txt,opt){
  while((m=re.exec(src))){const tag=m[0],at=m[0];const attr=n=>{const r=new RegExp('(?:^|[\\s"\'])'+n+'\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')','i').exec(at);return r?(r[1]!==undefined?r[1]:r[2]):null};
   let fill=attr('fill');const st=attr('style');if(st){const f=/(?:^|;)\s*fill\s*:\s*([^;]+)/i.exec(st);if(f)fill=f[1].trim()}
   els.push({i:els.length,kind:m[1].toLowerCase(),start:m.index,end:m.index+tag.length,tag,d:attr('d'),x:attr('x'),y:attr('y'),w:attr('width'),h:attr('height'),cx:attr('cx'),cy:attr('cy'),rx:attr('rx'),ry:attr('ry'),r:attr('r'),pts:attr('points'),tr:attr('transform'),fill,cor:parseCor(fill),del:false,add:[],poly:null,bb:null})}
- if(els.some(e=>e.tr&&(e.kind==='path'||e.kind==='rect'))){res.motivo='transform';return res}
  if(!els.length){res.motivo='sem formas';return res}
  const num=s=>{const r=String(s||'').match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi);return r?r.map(Number):[]};
  // d -> lista de subcaminhos (polilinhas) + se é "só retas"
@@ -579,8 +583,8 @@ function svgSemFundo(txt,opt){
    else{i++}}
   return{subs:subs.filter(s=>s.length>1),retas}}
  function geo(e){if(e.poly)return e.poly;let r;
-  if(e.kind==='path')r=achatar(e.d);
-  else if(e.kind==='rect'){const x=parseFloat(e.x)||0,y=parseFloat(e.y)||0,w=parseFloat(e.w)||0,h=parseFloat(e.h)||0;r={subs:[[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]],retas:true}}
+  if(e.kind==='path'){r=achatar(e.d);if(e.tr&&r.subs.length){r.subs=r.subs.map(s=>aplicaTr(e.tr,s));e.d=r.subs.map(s=>'M '+s.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join(' L ')+' Z').join(' ')}}
+  else if(e.kind==='rect'){const x=parseFloat(e.x)||0,y=parseFloat(e.y)||0,w=parseFloat(e.w)||0,h=parseFloat(e.h)||0;let pts=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];if(e.tr)pts=aplicaTr(e.tr,pts);r={subs:[pts],retas:!e.tr};e.d='M '+pts.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join(' L ')+' Z'}
   else{let pts=[],retas=false;
    if(e.kind==='polygon'){const n=num(e.pts);for(let k=0;k+1<n.length;k+=2)pts.push([n[k],n[k+1]]);retas=true}
    else{const cx=parseFloat(e.cx)||0,cy=parseFloat(e.cy)||0,rx=parseFloat(e.rx!==null?e.rx:e.r)||0,ry=parseFloat(e.ry!==null?e.ry:e.r)||0;for(let k=0;k<24;k++){const a=k/24*2*Math.PI;pts.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)])}}
@@ -600,20 +604,19 @@ function svgSemFundo(txt,opt){
  const cobre=(e,f)=>e.bb&&(e.bb[2]-e.bb[0])>=f*vb[2]&&(e.bb[3]-e.bb[1])>=f*vb[3];
  const solidas=els.filter(e=>e.cor&&e.bb);
  let bg=null,key=null,modo='';
- // (a) forma de baixo que cobre o quadro e tem a cor de uma chave
+ // (a) cor-chave da IA (verde/magenta/ciano)
  const base=solidas.find(e=>cobre(e,.97));
  if(base){for(const k of KEYS)if(dist(base.cor,k)<=TOL){bg=base.cor;key=k;modo='chave';break}}
- // (b) qualquer forma grande (>=90%) perto de uma chave, na ordem de preferência
  if(!bg)for(const k of KEYS){const g=solidas.find(e=>dist(e.cor,k)<=TOL&&cobre(e,.9));if(g){bg=g.cor;key=k;modo='chave';break}}
+ // (b) sem chave: a forma de baixo que cobre (quase) o quadro inteiro, qualquer cor
+ if(!bg){const cob=solidas.find(e=>cobre(e,.97))||solidas.find(e=>cobre(e,.9));if(cob){bg=cob.cor;modo='cobertura'}}
  const alvo=new Set();
  if(bg){for(const e of solidas)if(dist(e.cor,bg)<=TOL||(key&&dist(e.cor,key)<=TOL))alvo.add(e)}
- else{ // (c) sem chave: só o fundo óbvio = 1ª forma do desenho, retângulo que cobre o quadro todo
-  const p=els[0];if(p&&p.cor&&p.bb&&cobre(p,.98)&&p.poly.retas&&p.poly.subs.length===1&&p.poly.subs[0].length<=6){bg=p.cor;modo='retangulo';alvo.add(p)}}
  if(!bg||!alvo.size){res.motivo='sem fundo claro';return res}
  const manter=els.filter(e=>!alvo.has(e));if(!manter.length){res.motivo='tudo era fundo';return res}
- // furos: forma-alvo desenhada POR CIMA de uma forma que fica => corta essa forma (evenodd)
- if(modo==='chave'){
-  for(const H of els){if(!alvo.has(H)||!H.d||!H.bb)continue;
+ // furos: só no empilhado. No recortado (cutouts) o fundo já vem com os furos no próprio caminho; basta apagar as formas da cor do fundo.
+ if(bg && opt.modo!=='cutouts' && opt.modo!=='recortado'){
+  for(const H of els){if(!alvo.has(H)||!H.d||!H.bb||cobre(H,.85))continue; /* camada de fundo inteira: só apaga, não fura a arte */
    const pts=[];for(const s of H.poly.subs){const step=Math.max(1,Math.floor(s.length/6));for(let i=0;i<s.length;i+=step)pts.push(s[i])}
    // ponto interior de H: média dos vértices (se estiver dentro de H), senão os próprios vértices
    const cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;const teste=dentro(H.poly.subs,cx,cy)?pts.concat([[cx,cy]]):pts;
@@ -631,6 +634,7 @@ function svgSemFundo(txt,opt){
  out+=src.slice(pos);
  res.svg=out;res.fundo='#'+bg.map(v=>Math.max(0,Math.min(255,v)).toString(16).padStart(2,'0')).join('');res.motivo=modo;return res}
 window.__svgSemFundo=svgSemFundo;
+
 function vetErr(err){const c=err&&err.code;if(c==='login')return'Entre no Vectorizer pelo LOGIN.bat (no PC).';return(err&&err.message)||'não deu certo'}
 async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
  const BR=(localStorage.getItem('jc-bridge-url')||(window.__JC_LAN?location.origin+'/bridge':'http://127.0.0.1:47821')).replace(/\/$/,''),LOOP=/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BR);
@@ -649,21 +653,23 @@ async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
     if(s.status==='pronto'||s.status==='erro')break}
    if(s.status==='erro')throw Object.assign(new Error(s.error||'O Vectorizer não conseguiu vetorizar'),{code:s.code});return s};
   await job({acao:'vetorizar',nome:dispName(p),imagem:await asURL(blob)});
-  const done=await job({acao:'download',empilhamento:'stacked'});
+  const modoVet=vetModo();/* v18u: Empilhado (stacked) ou Recortado (cutouts), escolhido no topo do bloco do dia */
+  const done=await job({acao:'download',empilhamento:modoVet});
   const url=done.vec&&done.vec.svg&&done.vec.svg.url;if(!url)throw new Error('O Vectorizer não entregou o SVG.');
   const raw=await (await fT(/^(https?:|data:|blob:)/.test(url)?url:BR+url,{},60000)).text();
   if(!/<svg[\s>]/i.test(raw))throw new Error('O arquivo do Vectorizer não é um SVG.');
-  const limpo=svgSemFundo(svgSemContorno(raw));/* v18t: tira o fundo (cor-chave da IA) antes de ir ao Corel; o SVG guardado já é o sem fundo */
+  const limpo=svgSemFundo(svgSemContorno(raw),{modo:modoVet});/* v18u: tira o fundo (cor-chave ou a forma que cobre o quadro), nos dois modos */
   const out=new Blob([limpo.svg],{type:'image/svg+xml'});
   const fid=(store.homeOf&&store.homeOf(p.id))||p.folderId,base=baseName(p.title||p.name||'Foto');
   await store.addPhoto(fid,out,`${base}_vetor.svg`,out.size,{parentId:p.id,resKind:'svg',...(iaQ?{srcId:iaQ.id}:{})});
   const pasta=store.folder(fid)?.name||'';
   /* v18r: manda para o PC: grava em Enviados WhatsApp (SVG + original + resultado da IA) e abre o SVG num documento novo do CorelDRAW com a quantidade */
   try{specFlush.forEach(f=>f());const fresh=store.photo(p.id)||p,qtd=specRows(fresh).reduce((a,r)=>a+(parseInt(r.q,10)||0),0)||1;
+   const sp=specOf(fresh),frente=!!sp.frente,costa=!!sp.costa;
    const iaList=[];for(const q of (((resOf(fresh).ia)||{}).list||[])){const nm=q.title||q.name||'';try{const u=store.fullURL?await store.fullURL(q):store.photoURL(q);const b=await (await fetch(u)).blob();iaList.push({nome:q.name||nm,data:await asURL(b)})}catch(e){console.warn('IA anexo:',e)}}
    const extO=(origBlob.type.split('/')[1]||'png').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'')||'png';
    const nomePng=String(dispName(fresh)||base).replace(/\.(png|jpe?g|webp|gif|svg)$/i,'');/* v18t: PNG 600 dpi em Pré rip = "<qtd>x - <nome mostrado no site>" */
-   const res=await job({acao:'enviados',nome:base,nomePng,svg:await out.text(),qtd,original:{nome:/\.[a-z0-9]{2,5}$/i.test(p.name||'')?p.name:base+'.'+extO,data:await asURL(origBlob)},ia:iaList},300000);
+   const res=await job({acao:'enviados',nome:base,nomePng,svg:await out.text(),empilhamento:modoVet,frente,costa,qtd,original:{nome:/\.[a-z0-9]{2,5}$/i.test(p.name||'')?p.name:base+'.'+extO,data:await asURL(origBlob)},ia:iaList},300000);
    const en=res.vec&&res.vec.enviados;if(!en)throw new Error('O PC não confirmou.');
    const dia=(en.pasta||'').split(/[\\/]/).slice(-2).join(' / ');
    toast(en.corel&&en.corel.ok?`Vetor pronto (vetorizou ${via}): na linha da original, em Enviados WhatsApp (${dia}) e aberto no CorelDRAW (quantidade ${qtd})`:`Vetor salvo na linha da original (vetorizou ${via}) e em Enviados WhatsApp (${dia}), mas não abriu no CorelDRAW: ${(en.corel&&en.corel.erro)||'sem resposta'}`,9000)}
