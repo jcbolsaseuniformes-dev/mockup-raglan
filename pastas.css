@@ -1151,3 +1151,19 @@ body.pastas-list .vet-modo button.on{background:rgba(47,140,255,.32);color:#fff}
  body.pastas-list .vet-modo button{font:700 10px/24px Nunito,sans-serif;padding:0 7px}
  body.pastas-list fieldset.lf.lf-cur:not(.is-empty)>legend.lf-lbl{max-width:calc(100% - 13em)}
 }
+
+/* v18v: Recompilar — pílula à direita do slot IA - SVG, entre os resultados e a coluna da data */
+body.pastas-list .lf .ph .rec-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;flex:none;height:28px;align-self:center;z-index:3}
+body.pastas-list .lf .ph .rec-b{height:28px;padding:0 11px;flex:none;border-radius:9px;border:1.5px solid #2f8cff;background:linear-gradient(180deg,rgba(30,38,54,.96),rgba(16,21,32,.96));box-shadow:0 0 10px rgba(40,130,255,.45);color:#dfe8f5;font:800 11.5px/26px Nunito,sans-serif;letter-spacing:.15px;cursor:pointer;white-space:nowrap}
+body.pastas-list .lf .ph .rec-b:hover:not([disabled]){background:rgba(255,255,255,.1);color:#fff}
+body.pastas-list .lf .ph .rec-b[disabled]{opacity:.4;cursor:default;box-shadow:none}
+body.pastas-list .lf .ph .rec-wrap .ia-ring{display:none;position:absolute;top:calc(100% + 4px);left:50%;width:16px;height:16px;margin:0 0 0 -8px;box-sizing:border-box;border:2px solid rgba(47,140,255,.28);border-top-color:#2f8cff;border-radius:50%;animation:iaspin .7s linear infinite;pointer-events:none;z-index:4}
+body.pastas-list .lf .ph .rec-wrap.busy .ia-ring{display:block}
+body.pastas-list .lf .ph .rec-wrap.busy .rec-b{cursor:progress;border-color:#2f8cff}
+@media (min-width:901px){
+ body.pastas-list .lf .ph .rec-wrap{order:5;margin:0 8px 0 10px}
+}
+@media (max-width:900px){
+ body.pastas-list .lf .ph .res{flex:0 1 auto;width:auto;max-width:calc(100% - 74px - 9.5em)}
+ body.pastas-list .lf .ph .rec-wrap{order:9;margin:10px 8px 0 8px;align-self:flex-start;padding-top:14px} /* alinha com a miniatura do slot, abaixo do rótulo */
+}

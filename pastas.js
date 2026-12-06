@@ -417,8 +417,10 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
    {const wrap=$(`<span class="ia-wrap${IA_BUSY.has(p.id)?' busy':''}"><button type="button" class="ia-b" title="Enviar esta imagem para a IA (ChatGPT)" aria-label="IA">IA</button><i class="ia-ring" aria-hidden="true"></i></span>`);const ia=wrap.querySelector('.ia-b');ia.draggable=false;ia.onclick=ev=>{ev.stopPropagation();runIA(store.photo(p.id)||p,ia)};mb.append(wrap)}
    {const wrap=$(`<span class="vet-wrap${VET_BUSY.has(p.id)?' busy':''}"><button type="button" class="vet-b" title="Enviar esta imagem para o Vectorizer.AI" aria-label="Vetorizar">VET</button><i class="ia-ring" aria-hidden="true"></i></span>`);const vb=wrap.querySelector('.vet-b');vb.draggable=false;vb.onclick=ev=>{ev.stopPropagation();runVET(store.photo(p.id)||p,vb)};mb.append(wrap)}
   }
-  if(LV){const rs=document.createElement('div');rs.className='res';e.append(rs)}
-  dragSource(e,{type:'photo',id:p.id});box.append(e);if(LV)paintRes(p.id)}
+  if(LV){const rs=document.createElement('div');rs.className='res';e.append(rs);
+   const rec=$(`<span class="rec-wrap${REC_BUSY.has(p.id)?' busy':''}"><button type="button" class="rec-b" aria-label="Recompilar">Recompilar</button><i class="ia-ring" aria-hidden="true"></i></span>`);
+   const rb=rec.querySelector('.rec-b');rb.draggable=false;rb.onclick=ev=>{ev.stopPropagation();runRecompilar(store.photo(p.id)||p)};e.append(rec)}
+  dragSource(e,{type:'photo',id:p.id});box.append(e);if(LV){paintRes(p.id);paintRec(p.id)}}
  };
  renderPhotos(cur,host);
  if(LV){for(const f of subLf){const sl=lfMake(f,false),sin=sl.querySelector('.lf-in');renderPhotos(f.id,sin);const ns=store.folders(f.id).filter(x=>!x.isHistory).length;
@@ -447,7 +449,7 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
 /* v18o: depois de qualquer clique/arraste, a linha da lista volta a não ser arrastável */
 const disarmDrag=()=>{if(document.body.classList.contains('pastas-list'))document.querySelectorAll('.ph[draggable="true"]').forEach(x=>{x.draggable=false})};addEventListener('mouseup',disarmDrag,true);addEventListener('dragend',disarmDrag,true);
 function dragSource(el,item){
- el.addEventListener('dragstart',ev=>{if(document.body.classList.contains('pastas-list')&&item.type==='photo'){if(!el.draggable||ev.target.closest('input,textarea,select,.note,.l-dsc,.mbar,.pform')&&ev.target!==el){ev.preventDefault();return}const fr=el.querySelector('.frame');if(fr&&ev.dataTransfer.setDragImage)ev.dataTransfer.setDragImage(fr,30,30)}drag=item;ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',item.type+':'+item.id);el.classList.add('dragging');document.body.classList.add('dnd')});
+ el.addEventListener('dragstart',ev=>{if(document.body.classList.contains('pastas-list')&&item.type==='photo'){if(!el.draggable||ev.target.closest('input,textarea,select,.note,.l-dsc,.mbar,.pform,.rec-wrap,.res')&&ev.target!==el){ev.preventDefault();return}const fr=el.querySelector('.frame');if(fr&&ev.dataTransfer.setDragImage)ev.dataTransfer.setDragImage(fr,30,30)}drag=item;ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',item.type+':'+item.id);el.classList.add('dragging');document.body.classList.add('dnd')});
  el.addEventListener('dragend',()=>{drag=null;qClear();el.classList.remove('dragging');document.body.classList.remove('dnd');document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));trash.classList.remove('hot')});
  touchDrag(el,item)}
 function canDrop(target){if(!drag)return false;
@@ -472,7 +474,7 @@ trash.addEventListener('drop',async ev=>{ev.preventDefault();trash.classList.rem
 let tdrag=null;
 function touchDrag(el,item){
  el.addEventListener('contextmenu',e=>{if(tdrag||e.pointerType==='touch'||matchMedia('(pointer:coarse)').matches)e.preventDefault()});
- el.addEventListener('touchstart',ev=>{if(ev.touches.length!==1||ev.target.closest('textarea,input,select,button,.plus,.rel,.q-x,.q-st,.tech,.pform,.note,.l-dsc,.mbar')||(document.body.classList.contains('pastas-list')&&item.type==='photo'&&!ev.target.closest('.frame,.l-txt')))return;const t=ev.touches[0];const st={x:t.clientX,y:t.clientY};
+ el.addEventListener('touchstart',ev=>{if(ev.touches.length!==1||ev.target.closest('textarea,input,select,button,.plus,.rel,.q-x,.q-st,.tech,.pform,.note,.l-dsc,.mbar,.rec-wrap,.res')||(document.body.classList.contains('pastas-list')&&item.type==='photo'&&!ev.target.closest('.frame,.l-txt')))return;const t=ev.touches[0];const st={x:t.clientX,y:t.clientY};
   const timer=setTimeout(()=>{const r=el.getBoundingClientRect();const g=el.cloneNode(true);g.className+=' ghost';Object.assign(g.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',pointerEvents:'none',zIndex:200,opacity:.85,transform:'scale(1.06)'});
    document.body.append(g);tdrag={el,item,g,dx:st.x-r.left,dy:st.y-r.top,sx:st.x,sy:st.y,moved:false,over:null};drag=item;el.classList.add('dragging');document.body.classList.add('dnd');navigator.vibrate?.(15)},450);
   const cancel=()=>{clearTimeout(timer);el.removeEventListener('touchmove',mv);el.removeEventListener('touchend',cancel)};
@@ -526,7 +528,7 @@ async function runIA(p,btn){if(editing||!p||IA_BUSY.has(p.id))return;
  catch(err){console.warn('IA:',err);toast('IA: '+(err&&err.message||'não deu certo'))}
  finally{IA_BUSY.delete(p.id);paint()}}
 /* v18q: botão VET — envia a imagem ao Vectorizer.AI pelo JC Chat Bridge (navegador escondido), em QUALQUER modo, baixa o SVG empilhado (Uso geral) e tira todos os contornos. A original nunca é trocada nem apagada. */
-const VET_BUSY=new Set();
+const VET_BUSY=new Set();const REC_BUSY=new Set();
 function svgSemContorno(txt){
  const SHAPE=/^(?:path|rect|circle|ellipse|polygon|polyline|line|g|svg|text|tspan|textPath)$/i;
  const so=e=>/\bfill\s*=\s*["']none["']/i.test(e)&&/\bstroke\s*=\s*["'](?!none)/i.test(e)&&!/\bfill\s*=\s*["'](?!none)/i.test(e);
@@ -636,23 +638,73 @@ function svgSemFundo(txt,opt){
 window.__svgSemFundo=svgSemFundo;
 
 function vetErr(err){const c=err&&err.code;if(c==='login')return'Entre no Vectorizer pelo LOGIN.bat (no PC).';return(err&&err.message)||'não deu certo'}
-async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
- const BR=(localStorage.getItem('jc-bridge-url')||(window.__JC_LAN?location.origin+'/bridge':'http://127.0.0.1:47821')).replace(/\/$/,''),LOOP=/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BR);
- const fT=(u,o={},ms=8000)=>{const c=new AbortController(),tm=setTimeout(()=>c.abort(),ms);return fetch(u,LOOP?{...o,signal:c.signal,targetAddressSpace:'loopback'}:{...o,signal:c.signal}).finally(()=>clearTimeout(tm))};
- const asURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
- VET_BUSY.add(p.id);const paint0=()=>document.querySelectorAll(`.ph[data-photo="${p.id}"] .vet-wrap`).forEach(w=>{const on=VET_BUSY.has(p.id);w.classList.toggle('busy',on);const b=w.querySelector('.vet-b');if(b)b.title=on?'Vetorizando… (pode levar alguns minutos)':'Enviar esta imagem para o Vectorizer.AI'});const paint=()=>{paint0();paintRes(p.id)};paint();
+
+function bridgeBase(){return(localStorage.getItem('jc-bridge-url')||(window.__JC_LAN?location.origin+'/bridge':'http://127.0.0.1:47821')).replace(/\/$/,'')}
+const asDataURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+function bridgeFetch(BR){const LOOP=/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BR);return(u,o={},ms=8000)=>{const c=new AbortController(),tm=setTimeout(()=>c.abort(),ms);return fetch(u,LOOP?{...o,signal:c.signal,targetAddressSpace:'loopback'}:{...o,signal:c.signal}).finally(()=>clearTimeout(tm))}}
+async function vecJob(BR,card,body,limit){
+ const fT=bridgeFetch(BR),deadline=limit?Date.now()+limit:(Date.now()+900000);
+ let r;try{r=await fT(BR+'/vec',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card,cardName:body.cardName||'',...body})},60000)}catch(e){throw new Error('O programa do PC (JC Chat Bridge) não respondeu. Ligue o PC ou rode o INSTALAR.bat.')}
+ const j=await r.json();if(!j.ok)throw Object.assign(new Error(j.error||'Falha no Vectorizer'),{code:j.code});let s;
+ for(;;){await new Promise(r=>setTimeout(r,1000));if(Date.now()>deadline)throw new Error('O programa do PC demorou demais.');try{s=await (await fT(BR+'/job?id='+j.job,{cache:'no-store'},5000)).json()}catch(e){if(Date.now()>deadline)throw new Error('O programa do PC demorou demais.');continue}
+  if(s.status==='pronto'||s.status==='erro')break}
+ if(s.status==='erro')throw Object.assign(new Error(s.error||'O PC não conseguiu concluir'),{code:s.code});return s}
+
+/* v18v: passo depois do vetor (fundo, Enviados, Corel, Pré rip) — usado pelo VET e pelo Recompilar. Não chama Vectorizer nem ChatGPT. */
+async function enviarAoCorel(p,svgText,{via,origBlob,acao='enviados'}={}){
+ const BR=bridgeBase(),card='vet-'+p.id+'-'+Date.now().toString(36);
+ const job=(body,limit)=>vecJob(BR,card,{cardName:dispName(p),...body},limit);
+ specFlush.forEach(f=>f());const fresh=store.photo(p.id)||p,qtd=specRows(fresh).reduce((a,r)=>a+(parseInt(r.q,10)||0),0)||1;
+ const sp=specOf(fresh),frente=!!sp.frente,costa=!!sp.costa,modoVet=vetModo();
+ const iaList=[];for(const q of (((resOf(fresh).ia)||{}).list||[])){const nm=q.title||q.name||'';try{const u=store.fullURL?await store.fullURL(q):store.photoURL(q);const b=await (await fetch(u)).blob();iaList.push({nome:q.name||nm,data:await asDataURL(b)})}catch(e){console.warn('IA anexo:',e)}}
+ const extO=((origBlob&&origBlob.type||'').split('/')[1]||'png').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'')||'png';
+ const base=baseName(fresh.title||fresh.name||p.title||p.name||'Foto');
+ const nomePng=String(dispName(fresh)||base).replace(/\.(png|jpe?g|webp|gif|svg)$/i,'');
+ const payload={acao,nome:base,nomePng,svg:svgText,empilhamento:modoVet,frente,costa,qtd,original:{nome:/\.[a-z0-9]{2,5}$/i.test(p.name||'')?p.name:base+'.'+extO,data:origBlob?await asDataURL(origBlob):undefined},ia:iaList};
+ let res;try{res=await job(payload,300000)}catch(e){
+  if(acao==='recompilar'&&/acao invalida/i.test(e.message||'')){payload.acao='enviados';res=await job(payload,300000)}
+  else throw e}
+ const en=res.vec&&res.vec.enviados;if(!en)throw new Error('O PC não confirmou.');
+ const dia=(en.pasta||'').split(/[\\/]/).slice(-2).join(' / ');
+ const prefix=acao==='recompilar'?'Recompilado':'Vetor pronto'+(via?` (vetorizou ${via})`:'');
+ toast(en.corel&&en.corel.ok?`${prefix}: em Enviados WhatsApp (${dia}) e aberto no CorelDRAW (quantidade ${qtd})`:`${acao==='recompilar'?'SVG reenviado':'Vetor salvo na linha da original'+(via?` (vetorizou ${via})`:'')} e em Enviados WhatsApp (${dia}), mas não abriu no CorelDRAW: ${(en.corel&&en.corel.erro)||'sem resposta'}`,9000);
+ return en;
+}
+function paintRec(id){const p=store.photo(id);
+ document.querySelectorAll(`.ph[data-photo="${id}"] .rec-wrap`).forEach(w=>{
+  const on=REC_BUSY.has(id),has=!!(p&&resOf(p).svg),busyV=VET_BUSY.has(id);
+  w.classList.toggle('busy',on);
+  const b=w.querySelector('.rec-b');if(!b)return;
+  b.disabled=!has||on||busyV;
+  b.title=on?'Recompilando…':(!has?'Use VET primeiro':'Reenviar o SVG atual ao Corel, com a quantidade e Frente/Costa de agora (sem gastar créditos de IA)');
+ });
+}
+async function runRecompilar(p){if(editing||!p||REC_BUSY.has(p.id)||VET_BUSY.has(p.id))return;
+ const svgQ=resOf(p).svg&&resOf(p).svg.q;if(!svgQ){toast('Use VET primeiro');return}
+ REC_BUSY.add(p.id);paintRec(p.id);
+ try{
+  const u=store.fullURL?await store.fullURL(svgQ):store.photoURL(svgQ);
+  let raw='';try{raw=await (await fetch(u)).text()}catch(e){throw new Error('Não consegui ler o SVG salvo.')}
+  if(!/<svg[\s>]/i.test(raw))throw new Error('O arquivo salvo não é um SVG.');
+  const modoVet=vetModo();
+  const limpo=svgSemFundo(svgSemContorno(raw),{modo:modoVet});
+  const src=store.fullURL?await store.fullURL(p):store.photoURL(p);
+  const origBlob=await (await fetch(src)).blob();
+  await enviarAoCorel(p,limpo.svg,{via:'SVG já salvo',origBlob,acao:'recompilar'});
+ }catch(err){console.warn('Recompilar:',err);toast(/acao invalida/i.test(err.message||'')?'Para recompilar, atualize o JC Chat Bridge no PC (1.1.9).':'Recompilar: '+vetErr(err))}
+ finally{REC_BUSY.delete(p.id);paintRec(p.id)}}
+
+async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id)||REC_BUSY.has(p.id))return;
+ const BR=bridgeBase(),fT=bridgeFetch(BR);
+ VET_BUSY.add(p.id);const paint0=()=>document.querySelectorAll(`.ph[data-photo="${p.id}"] .vet-wrap`).forEach(w=>{const on=VET_BUSY.has(p.id);w.classList.toggle('busy',on);const b=w.querySelector('.vet-b');if(b)b.title=on?'Vetorizando… (pode levar alguns minutos)':'Enviar esta imagem para o Vectorizer.AI'});const paint=()=>{paint0();paintRes(p.id);paintRec(p.id)};paint();
  try{const src=store.fullURL?await store.fullURL(p):store.photoURL(p);const origBlob=await (await fetch(src)).blob();let blob=origBlob;/* v18r: a imagem como está no site, sem reduzir, vai para o PC */
   const iaSel=resOf(p).ia,iaQ=iaSel&&iaSel.q;/* v18r: se já há resultado da IA, é ELE que vai ao Vectorizer; senão, a original */
   if(iaQ){const u2=store.fullURL?await store.fullURL(iaQ):store.photoURL(iaQ);blob=await (await fetch(u2)).blob()}
   const via=iaQ?'resultado da IA':'imagem original, ainda sem resultado da IA';
   if(blob.size>12e6){const bm=await createImageBitmap(blob),s=Math.min(1,2560/Math.max(bm.width,bm.height)),cv=document.createElement('canvas');cv.width=Math.round(bm.width*s);cv.height=Math.round(bm.height*s);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(bm,0,0,cv.width,cv.height);blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92))}
-  const card='vet-'+p.id+'-'+Date.now().toString(36),deadline=Date.now()+900000;
-  const job=async(body,limit)=>{const dl=limit?Date.now()+limit:deadline;let r;try{r=await fT(BR+'/vec',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card,cardName:dispName(p),...body})},60000)}catch(e){throw new Error('O programa do PC (JC Chat Bridge) não respondeu. Ligue o PC ou rode o INSTALAR.bat.')}
-   const j=await r.json();if(!j.ok)throw Object.assign(new Error(j.error||'Falha no Vectorizer'),{code:j.code});let s;
-   for(;;){await new Promise(r=>setTimeout(r,1000));if(Date.now()>dl)throw new Error('O Vectorizer demorou demais.');try{s=await (await fT(BR+'/job?id='+j.job,{cache:'no-store'},5000)).json()}catch(e){if(Date.now()>dl)throw new Error('O Vectorizer demorou demais.');continue}
-    if(s.status==='pronto'||s.status==='erro')break}
-   if(s.status==='erro')throw Object.assign(new Error(s.error||'O Vectorizer não conseguiu vetorizar'),{code:s.code});return s};
-  await job({acao:'vetorizar',nome:dispName(p),imagem:await asURL(blob)});
+  const card='vet-'+p.id+'-'+Date.now().toString(36);
+  const job=(body,limit)=>vecJob(BR,card,{cardName:dispName(p),...body},limit);
+  await job({acao:'vetorizar',nome:dispName(p),imagem:await asDataURL(blob)});
   const modoVet=vetModo();/* v18u: Empilhado (stacked) ou Recortado (cutouts), escolhido no topo do bloco do dia */
   const done=await job({acao:'download',empilhamento:modoVet});
   const url=done.vec&&done.vec.svg&&done.vec.svg.url;if(!url)throw new Error('O Vectorizer não entregou o SVG.');
@@ -662,18 +714,8 @@ async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id))return;
   const out=new Blob([limpo.svg],{type:'image/svg+xml'});
   const fid=(store.homeOf&&store.homeOf(p.id))||p.folderId,base=baseName(p.title||p.name||'Foto');
   await store.addPhoto(fid,out,`${base}_vetor.svg`,out.size,{parentId:p.id,resKind:'svg',...(iaQ?{srcId:iaQ.id}:{})});
-  const pasta=store.folder(fid)?.name||'';
-  /* v18r: manda para o PC: grava em Enviados WhatsApp (SVG + original + resultado da IA) e abre o SVG num documento novo do CorelDRAW com a quantidade */
-  try{specFlush.forEach(f=>f());const fresh=store.photo(p.id)||p,qtd=specRows(fresh).reduce((a,r)=>a+(parseInt(r.q,10)||0),0)||1;
-   const sp=specOf(fresh),frente=!!sp.frente,costa=!!sp.costa;
-   const iaList=[];for(const q of (((resOf(fresh).ia)||{}).list||[])){const nm=q.title||q.name||'';try{const u=store.fullURL?await store.fullURL(q):store.photoURL(q);const b=await (await fetch(u)).blob();iaList.push({nome:q.name||nm,data:await asURL(b)})}catch(e){console.warn('IA anexo:',e)}}
-   const extO=(origBlob.type.split('/')[1]||'png').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'')||'png';
-   const nomePng=String(dispName(fresh)||base).replace(/\.(png|jpe?g|webp|gif|svg)$/i,'');/* v18t: PNG 600 dpi em Pré rip = "<qtd>x - <nome mostrado no site>" */
-   const res=await job({acao:'enviados',nome:base,nomePng,svg:await out.text(),empilhamento:modoVet,frente,costa,qtd,original:{nome:/\.[a-z0-9]{2,5}$/i.test(p.name||'')?p.name:base+'.'+extO,data:await asURL(origBlob)},ia:iaList},300000);
-   const en=res.vec&&res.vec.enviados;if(!en)throw new Error('O PC não confirmou.');
-   const dia=(en.pasta||'').split(/[\\/]/).slice(-2).join(' / ');
-   toast(en.corel&&en.corel.ok?`Vetor pronto (vetorizou ${via}): na linha da original, em Enviados WhatsApp (${dia}) e aberto no CorelDRAW (quantidade ${qtd})`:`Vetor salvo na linha da original (vetorizou ${via}) e em Enviados WhatsApp (${dia}), mas não abriu no CorelDRAW: ${(en.corel&&en.corel.erro)||'sem resposta'}`,9000)}
-  catch(e2){console.warn('VET enviados:',e2);toast(/acao invalida/i.test(e2.message||'')?`Vetor salvo na linha da original (vetorizou ${via}). Para enviar ao WhatsApp e ao CorelDRAW, atualize o JC Chat Bridge no PC (1.1.7).`:`Vetor salvo na linha da original (vetorizou ${via}), mas não foi enviado ao PC: ${vetErr(e2)}`,9000)}}
+  try{await enviarAoCorel(p,await out.text(),{via,origBlob,acao:'enviados'})}
+  catch(e2){console.warn('VET enviados:',e2);toast(/acao invalida/i.test(e2.message||'')?`Vetor salvo na linha da original (vetorizou ${via}). Para enviar ao WhatsApp e ao CorelDRAW, atualize o JC Chat Bridge no PC (1.1.8).`:`Vetor salvo na linha da original (vetorizou ${via}), mas não foi enviado ao PC: ${vetErr(e2)}`,9000)}}
  catch(err){console.warn('VET:',err);toast('Vetor: '+vetErr(err))}
  finally{VET_BUSY.delete(p.id);paint()}}
 async function openAI(p){if(editing)return;try{const m=await import('./aichat.js?v=18i');const f=store.folder(store.homeOf?store.homeOf(p.id):p.folderId);m.openAIChat({store,photo:p,name:dispName(p),folderName:f?f.name:'',clientId:CLIENT_ID})}catch(e){console.warn('chat IA:',e);toast('Não consegui abrir o chat da IA')}}
@@ -710,7 +752,7 @@ function paintRes(id){const p=store.photo(id);document.querySelectorAll(`.ph[dat
   const t=s.querySelector('.res-t');t.draggable=false;s.querySelectorAll('img').forEach(i=>i.draggable=false);
   if(x){t.onclick=ev=>{ev.stopPropagation();if(ev.target.closest('.res-n')){RES_SEL.set(id+'|'+k,(x.i+1)%x.list.length);paintRes(id);return}if(!editing)lightbox(x.q.id)};
    const d=s.querySelector('.res-d');d.draggable=false;d.onclick=ev=>{ev.stopPropagation();dlResult(x.q)}}
-  box.append(s)}})}
+  box.append(s)}});paintRec(id)}
 const dispName=p=>(p&&(p.title||baseName(p.name)))||'Foto';
 const relName=r=>(r&&(r.title||r.name))||'Foto';
 let editing=false,pendingRender=false,clip=null,hoverEl=null,lastTouch=0;
