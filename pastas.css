@@ -1170,6 +1170,7 @@ body.pastas-list .lf .ph .rec-wrap.busy .rec-b{cursor:progress;border-color:#2f8
 
 /* ===== v18w: Sublimação no visualizador (conta-gotas, camiseta para pintar, IA por parte, Pintar no Corel) ===== */
 /* v18x: fundo interno da gola no desenho segue a cor da Frente (só visualização no site). */
+/* v18y: PNG com transparência no tabuleiro; seletor Frente/Costas com altura mínima (não encolhe no flex); legenda de partes fora do painel. */
 .lb.lb-sub{flex-direction:row;align-items:stretch;justify-content:flex-start;gap:0;padding:0}
 .lb-sub .sub-view{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px 18px}
 .lb-sub .sub-imgw{position:relative;display:inline-block;line-height:0;max-width:100%}
@@ -1191,7 +1192,9 @@ body.pastas-list .lf .ph .rec-wrap.busy .rec-b{cursor:progress;border-color:#2f8
 .sub-esc button{height:24px;padding:0 6px;border:0;background:rgba(250,204,21,.14);color:#fff3c4;font:800 10.5px/1 Nunito,sans-serif;cursor:pointer}
 .sub-esc button+button{border-left:1px solid #facc15}
 .sub-esc button:hover{background:rgba(250,204,21,.3)}
-.sub-th-i{width:64px;height:64px;padding:0;border-radius:9px;overflow:hidden;border:1.5px solid rgba(255,255,255,.22);background:#161d2b;cursor:pointer}
+.sub-th-i{width:64px;height:64px;padding:0;border-radius:9px;overflow:hidden;border:1.5px solid rgba(255,255,255,.22);background-color:#3a4254;background-image:linear-gradient(45deg,#2a3140 25%,transparent 25%,transparent 75%,#2a3140 75%),linear-gradient(45deg,#2a3140 25%,transparent 25%,transparent 75%,#2a3140 75%);background-size:12px 12px;background-position:0 0,6px 6px;cursor:pointer}
+.sub-imgw.chk{background-color:#3a4254;background-image:linear-gradient(45deg,#2a3140 25%,transparent 25%,transparent 75%,#2a3140 75%),linear-gradient(45deg,#2a3140 25%,transparent 25%,transparent 75%,#2a3140 75%);background-size:16px 16px;background-position:0 0,8px 8px;border-radius:12px}
+.sub-imgw.chk .sub-img{background:transparent}
 .sub-th.on .sub-th-i{border-color:#facc15;box-shadow:0 0 10px rgba(250,204,21,.45)}
 .lb .sub-th img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover;border:0;border-radius:0;box-shadow:none}
 .sub-th .res-d{width:24px;height:20px;padding:0;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#dfe6f0;cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -1213,8 +1216,8 @@ body.pastas-list .lf .ph .rec-wrap.busy .rec-b{cursor:progress;border-color:#2f8
 .sub-cin{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .sub-sw{width:30px;height:30px;border-radius:8px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
 .sub-hex{font:700 12.5px/1 ui-monospace,Consolas,monospace;color:#e8edf5}
-.sub-vista{display:flex;border:1px solid rgba(255,255,255,.16);border-radius:10px;overflow:hidden;align-self:center}
-.sub-vista button{height:30px;padding:0 18px;border:0;background:transparent;color:#cfd6e0;font:700 12.5px/1 Nunito,sans-serif;cursor:pointer}
+.sub-vista{display:flex;flex:0 0 auto;flex-shrink:0;align-self:center;align-items:stretch;min-height:36px;border:1px solid rgba(255,255,255,.16);border-radius:10px;overflow:hidden;box-sizing:border-box}
+.sub-vista button{box-sizing:border-box;flex:1 0 auto;min-height:36px;height:36px;padding:8px 18px;border:0;background:transparent;color:#cfd6e0;font:700 13px/1.25 Nunito,sans-serif;cursor:pointer;white-space:nowrap;overflow:visible}
 .sub-vista button.on{background:#2f8cff;color:#fff}
 .sub-camisa{width:100%;max-width:340px;height:auto;align-self:center;background:#000;border-radius:12px;padding:10px;box-sizing:border-box}
 .sub-camisa .sc-out{fill:#979897;pointer-events:none}
@@ -1246,7 +1249,7 @@ body.pastas-list .lf .ph .rec-wrap.busy .rec-b{cursor:progress;border-color:#2f8
  .sub-h{padding-right:0}
  .sub-ia-b{height:38px;padding:0 12px;font-size:14px}.sub-gear{width:38px;height:38px}
  .sub-tool{height:40px;font-size:14px}
- .sub-vista button{height:36px;font-size:14px}
+ .sub-vista{min-height:42px}.sub-vista button{min-height:42px;height:42px;padding:10px 20px;font-size:15px;line-height:1.25}
  .sub-logos{font-size:15px}.sub-logos input{width:20px;height:20px}
  .sub-leg{font-size:13px}
  .sub-li button{width:22px;height:22px;line-height:22px;font-size:13px}

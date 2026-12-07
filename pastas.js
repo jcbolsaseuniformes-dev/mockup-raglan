@@ -124,6 +124,12 @@ async function encodeJPEG(src,max,q){const bmp=await createImageBitmap(src);cons
 async function fitDataURL(blob,sizes=[1200,1000,800,640,480],quals=[.82,.72,.62,.5]){let last;
  for(const m of sizes)for(const q of quals){last=await encodeJPEG(blob,m,q);if(last.length<DOC_BUDGET)return last}
  throw new Error('Imagem grande demais para salvar')}
+/* v18y: PNG com transparencia nao pode virar JPEG (o JPEG nao tem alfa e o fundo branco era pintado no canvas). */
+async function blobHasAlpha(src){try{const bmp=await createImageBitmap(src);const s=Math.min(1,800/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data;bmp.close?.();for(let i=3;i<d.length;i+=4)if(d[i]<250)return true;return false}catch(e){return false}}
+async function encodePNG(src,max){const bmp=await createImageBitmap(src);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);bmp.close?.();return c.toDataURL('image/png')}
+async function rasterDataURL(blob){if(await blobHasAlpha(blob)){if(/png|webp/i.test(blob.type||'')){const raw=await blobToDataURL(blob);if(raw.length<=12e6)return raw}for(const m of[2000,1600,1200,1000,800,640]){const u=await encodePNG(blob,m);if(u.length<=12e6)return u}return encodePNG(blob,640)}return fitDataURL(blob)}
+async function encodeThumb(src,max,q){return(await blobHasAlpha(src))?encodePNG(src,max):encodeJPEG(src,max,q)}
+if(typeof localStorage!=='undefined'&&localStorage.getItem('raglan-test'))window.__jcRaster={blobHasAlpha,encodePNG,encodeJPEG,rasterDataURL,encodeThumb,fitDataURL};
 class FirebaseStore extends BaseStore{
  kind='firebase';
  constructor(cfg,opts={}){super();this.cfg=cfg;this.opts=opts;this.full=new Map()}
@@ -192,7 +198,7 @@ class FirebaseStore extends BaseStore{
   const parts=await Promise.all(Array.from({length:r.chunks||0},(_,i)=>this.fs.getDoc(this._d(this.cd,r.id+'_c'+i))));
   const blob=await (await fetch(parts.map(p=>p.exists()?p.data().data:'').join(''))).blob();const out=r.mime?new Blob([blob],{type:r.mime}):blob;this.orig.set(r.id,out);return out}
  _cascadeRefs(pid){return[...this.related(pid).flatMap(x=>this._relRefs(x)),...[...this.q.values()].filter(x=>x.photoId===pid).map(x=>this._d(this.cq,x.id))]}
- async addRelated(parentId,blob,name=''){const id=uid();const [data,thumb]=await Promise.all([fitDataURL(blob),encodeJPEG(blob,300,.7)]);
+ async addRelated(parentId,blob,name=''){const id=uid();const keepA=await blobHasAlpha(blob);const [data,thumb]=await Promise.all([keepA?rasterDataURL(blob):fitDataURL(blob),encodeThumb(blob,300,.7)]);
   await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data);const x={parentId,name,createdAt:Date.now(),thumb};await this.fs.setDoc(this._d(this.cr,id),{...x,mods:{self:this._M()}});return{id,...x}}
  // v12: optional display name; original 'name' (file name) is kept
  async setTitle(kind,id,title){const m=kind==='related'?this.r:this.p;const x=m.get(id);if(x&&(x.title||'')===title)return;if(x){m.set(id,{...x,title});this.emit()}await this.fs.updateDoc(this._d(kind==='related'?this.cr:this.cp,id),{title,...this._u('title')})}
@@ -224,9 +230,10 @@ class FirebaseStore extends BaseStore{
   if(isSvgBlob(blob,name)){const file=blob.type==='image/svg+xml'?blob:new Blob([blob],{type:'image/svg+xml'});const data=await blobToDataURL(file);const thumb=await svgThumb(file);const CH=700000,n=Math.max(1,Math.ceil(data.length/CH));
    if(n>1){for(let i=0;i<n;i++)await this.fs.setDoc(this._d(this.cd,id+'_c'+i),{data:data.slice(i*CH,(i+1)*CH),part:i,of:n})}else{await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data)}
    const x={folderId,name,note:'',createdAt:Date.now(),mime:'image/svg+xml',kind:'svg',...(extra||{})};if(thumb)x.thumb=thumb;if(n>1)x.chunks=n;if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
-  const [data,thumb]=await Promise.all([fitDataURL(blob),encodeJPEG(blob,300,.7)]);
-  await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data);
-  const x={folderId,name,note:'',createdAt:Date.now(),thumb,...(extra||{})};if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
+  const keepA=await blobHasAlpha(blob);const [data,thumb]=await Promise.all([keepA?rasterDataURL(blob):fitDataURL(blob),encodeThumb(blob,300,.7)]);
+  const CH=700000,n=Math.max(1,Math.ceil(data.length/CH));
+  if(n>1){for(let i=0;i<n;i++)await this.fs.setDoc(this._d(this.cd,id+'_c'+i),{data:data.slice(i*CH,(i+1)*CH),part:i,of:n})}else{await this.fs.setDoc(this._d(this.cd,id),{data});this.full.set(id,data)}
+  const x={folderId,name,note:'',createdAt:Date.now(),thumb,...(extra||{})};if(keepA)x.mime='image/png';if(n>1)x.chunks=n;if(sz>0)x.size=sz;await this.fs.setDoc(this._d(this.cp,id),{...x,mods:{image:this._M()}});return{id,...x}}
  async updateNote(id,note){const x=this.p.get(id)||{};if((x.note||'')===note)return;const old=new Set(noteLines(x.note)),om=x.noteMods||{},nm={};
   for(const l of noteLines(note)){const h=lineHash(l);nm[h]=old.has(l)&&om[h]?om[h]:this._M()}
   this.p.set(id,{...x,note,noteMods:nm});await this.fs.updateDoc(this._d(this.cp,id),{note,noteMods:nm})}
@@ -1234,7 +1241,6 @@ function subLightbox(p){
     <path class="sc-out" d="${CAMISA_P.contorno}"/>
     ${['dentro','corpo','mangaL','mangaR','ribL','ribR','gola'].map(r=>`<path class="sc-r" data-r="${r}" d="${CAMISA_P[r]}"><title></title></path>`).join('')}
    </svg>
-   <div class="sub-leg"></div>
    <div class="sub-res" hidden><div class="sub-st">Resultados da IA <small>(Enviar coloca no Corel, sem salvar)</small></div><div class="sub-thumbs"></div></div>
    <div class="sub-logos"><div class="sub-st">Logos usados <small>(os não marcados ficam sem cor no Corel)</small></div>${SUB_LOGOS.map(([n,l])=>`<label><input type="checkbox" data-n="${n}"> ${n} ${l}</label>`).join('')}</div>
    <div class="sub-acts"><button type="button" class="m-btn pri sub-corel">Pintar no Corel</button></div>
@@ -1249,8 +1255,6 @@ function subLightbox(p){
   lb.querySelector('.sub-sw').style.background=st.cor;lb.querySelector('.sub-hex').textContent=st.cor.toUpperCase();cin.value=st.cor;
   lb.querySelectorAll('.sub-vista button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.vista));
   const reg=subRegiao(st.vista);svg.querySelectorAll('.sc-r').forEach(e=>{const k=reg[e.dataset.r],c=st.cores[k];e.style.fill=c||'';e.classList.toggle('vazio',!c);e.dataset.k=k;e.querySelector('title').textContent=SUB_PARTES[k]+(e.dataset.r==='dentro'?' (parte de dentro)':'')+(c?' — '+c.toUpperCase():' — sem cor')});
-  lb.querySelector('.sub-leg').innerHTML=Object.keys(SUB_PARTES).map(k=>`<span class="sub-li${st.cores[k]?'':' vazio'}" data-k="${k}"><i style="${st.cores[k]?'background:'+st.cores[k]:''}"></i>${SUB_PARTES[k]}${st.cores[k]?`<button type="button" title="Tirar a cor de ${SUB_PARTES[k]}" aria-label="Tirar a cor">×</button>`:''}</span>`).join('');
-  lb.querySelectorAll('.sub-li button').forEach(b=>b.onclick=e=>{e.stopPropagation();delete st.cores[b.closest('.sub-li').dataset.k];paint();salvar()});
   lb.querySelectorAll('.sub-logos input').forEach(i=>i.checked=!!st.logos[i.dataset.n]);
   SUB_KINDS.forEach(k=>{const on=SUB_BUSY.has(p.id+'|'+k);const w=lb.querySelector(`.sub-ia-w[data-k="${k}"]`);w.classList.toggle('busy',on);w.querySelector('button').disabled=on});
   const r=resOf(store.photo(p.id)||p),th=lb.querySelector('.sub-thumbs');if(th.querySelector('.sub-esc'))return;/* escolhendo Frente/Costas: não redesenha */th.replaceChildren();
@@ -1274,7 +1278,7 @@ function subLightbox(p){
    toast(`Imagem colocada ${onde} no CorelDRAW. Não salvei o arquivo: confira e salve no Corel.`,8000)}
   catch(err){console.warn('Enviar ao Corel:',err);toast(/acao invalida/i.test(err.message||'')?'Para enviar ao Corel, atualize o JC Chat Bridge no PC (1.2.0).':'Enviar: '+(err.message||'não deu certo'),8000)}
   finally{ENVIANDO.delete(q.id);if(lb.isConnected)paint()}};
- const mostrar=q=>{img.src=store.photoURL(q);(store.fullURL?store.fullURL(q):Promise.resolve(null)).then(u=>{if(u)img.src=u}).catch(()=>{})};
+ const mostrar=q=>{img.src=store.photoURL(q);img.closest('.sub-imgw').classList.toggle('chk',!!(q&&(q.resKind||q.id!==p.id)));(store.fullURL?store.fullURL(q):Promise.resolve(null)).then(u=>{if(u)img.src=u}).catch(()=>{})};
  lb.querySelectorAll('.sub-tool').forEach(b=>b.onclick=e=>{e.stopPropagation();st.tool=b.dataset.t;paint()});
  lb.querySelectorAll('.sub-vista button').forEach(b=>b.onclick=e=>{e.stopPropagation();st.vista=b.dataset.v;paint()});
  cin.oninput=()=>{st.cor=cin.value;paint()};cin.onchange=()=>{st.cor=cin.value;st.tool='bucket';paint();salvar()};
