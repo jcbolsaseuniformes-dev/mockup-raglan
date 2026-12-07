@@ -2,7 +2,7 @@
 // Data model: folders {id,name,parentId,createdAt}, photos {id,folderId,url|blob,note,createdAt}
 const CFG=window.PASTAS_CONFIG||{};
 /* v18w: sublimação — resultados da IA por parte (Manga/Frente/Costas/Imagem), ficam na linha da original (parentId + resKind 'sub-<parte>') */
-const SUB_KINDS=['manga','frente','costas','imagem'],SUB_LBL={manga:'Manga',frente:'Frente',costas:'Costas',imagem:'Imagem'},SUB_BUSY=new Set();
+const SUB_KINDS=['manga','frente','costas','imagem'],SUB_LBL={manga:'Manga',frente:'Frente',costas:'Costas',imagem:'Imagem'},SUB_BUSY=new Set(),SUB_STATE=new Map(),SUB_CANCEL='__cancelado__';
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
 // v12: persistent per-browser id (used for per-element 'unseen change' highlights and chat authorship)
 const CLIENT_ID=localStorage.getItem('raglan-client-id')||(()=>{const v=uid();localStorage.setItem('raglan-client-id',v);return v})();
@@ -1208,21 +1208,25 @@ function subEditorPrompts(){const cur=subPrompts();const m=$(`<div class="m-back
  document.addEventListener('keydown',key,true);document.body.append(m)}
 async function runSubIA(p,kind,onPaint){const key=p.id+'|'+kind;if(editing||!p||SUB_BUSY.has(key))return;
  const BR=bridgeBase(),fT=bridgeFetch(BR),text=subPrompts()[kind];
- SUB_BUSY.add(key);const paint=()=>{paintRes(p.id);onPaint&&onPaint()};paint();
+ const stt={st:'envio',n:0,cancel:false,job:null,post:null};SUB_STATE.set(key,stt);SUB_BUSY.add(key);const paint=()=>{paintRes(p.id);onPaint&&onPaint()};paint();/* v18z: estado (na fila / gerando) e cancelar */
  try{const src=store.fullURL?await store.fullURL(p):store.photoURL(p);let blob=await (await fetch(src)).blob();
   if(blob.size>12e6){const bm=await createImageBitmap(blob),s=Math.min(1,2560/Math.max(bm.width,bm.height)),cv=document.createElement('canvas');cv.width=Math.round(bm.width*s);cv.height=Math.round(bm.height*s);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(bm,0,0,cv.width,cv.height);blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92))}
   /* cartão novo a cada clique => conversa NOVA no ChatGPT */
   let r;try{r=await fT(BR+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:'sub-'+kind+'-'+p.id+'-'+Date.now().toString(36),cardName:dispName(p)+' - '+SUB_LBL[kind],provider:'gpt',text,images:[await asDataURL(blob)],ref:null})},60000)}catch(e){throw new Error('O programa do PC (JC Chat Bridge) não respondeu. Ligue o PC ou rode o INSTALAR.bat.')}
   const j=await r.json();if(!j.ok)throw new Error(j.error||'Falha ao enviar para a IA');
-  const t0=Date.now();let s;for(;;){await new Promise(r=>setTimeout(r,1000));try{s=await (await fT(BR+'/job?id='+j.job,{cache:'no-store'},5000)).json()}catch(e){if(Date.now()-t0>900000)throw new Error('A IA demorou demais.');continue}
+  stt.job=j.job;stt.post=()=>fT(BR+'/cancelar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job:j.job})},8000).catch(()=>{});if(stt.cancel){stt.post();throw new Error(SUB_CANCEL)}
+  const t0=Date.now();let s,nf=0;for(;;){await new Promise(r=>setTimeout(r,1000));if(stt.cancel)throw new Error(SUB_CANCEL);try{s=await (await fT(BR+'/job?id='+j.job,{cache:'no-store'},5000)).json()}catch(e){if(Date.now()-t0>900000)throw new Error('A IA demorou demais.');continue}
+   /* v18z: o programa reiniciou e não conhece mais o pedido: avisa em vez de esperar 15 min */if(s&&s.ok===false&&!s.status){if(++nf>=3)throw new Error('O programa do PC não achou este pedido (foi reiniciado?). Clique de novo.')}else nf=0;
+   const ns=s.status==='fila'?'fila':'rodando';if(ns!==stt.st||(s.aFrente||0)!==stt.n){stt.st=ns;stt.n=s.aFrente||0;paint()}
    if(s.status==='pronto'||s.status==='erro')break;if(Date.now()-t0>900000)throw new Error('A IA demorou demais.')}
-  if(s.status==='erro')throw new Error(s.error||'A IA não conseguiu responder');
+  if(stt.cancel)throw new Error(SUB_CANCEL);if(s.status==='erro'){if(s.code==='cancelado')throw new Error(SUB_CANCEL);throw new Error(s.error||'A IA não conseguiu responder')}
   const imgs=(s.reply&&s.reply.imgs)||[];if(!imgs.length){toast(`${SUB_LBL[kind]}: a IA respondeu sem imagem`);return}
   const fid=(store.homeOf&&store.homeOf(p.id))||p.folderId,base=baseName(p.title||p.name||'Foto');let n=0;
   for(const u of imgs.slice(0,4)){const b=await (await fT(/^(https?:|data:|blob:)/.test(u)?u:BR+u,{},60000)).blob();const ext=(b.type.split('/')[1]||'png').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'')||'png';n++;await store.addPhoto(fid,b,`${base}_${SUB_LBL[kind]}${n>1?n:''}.${ext}`,b.size,{parentId:p.id,resKind:'sub-'+kind})}
   toast(`${SUB_LBL[kind]}: ${n} imagem${n===1?'':'ns'} nova${n===1?'':'s'} na linha da original`,6000)}
- catch(err){console.warn('IA sublimação:',err);toast(SUB_LBL[kind]+': '+(err&&err.message||'não deu certo'))}
- finally{SUB_BUSY.delete(key);paint()}}
+ catch(err){if(err&&err.message===SUB_CANCEL)toast(SUB_LBL[kind]+': cancelado');else{console.warn('IA sublimação:',err);toast(SUB_LBL[kind]+': '+(err&&err.message||'não deu certo'))}}
+ finally{SUB_BUSY.delete(key);SUB_STATE.delete(key);paint()}}
+function cancelSubIA(key){const x=SUB_STATE.get(key);if(!x)return;x.cancel=true;if(x.post)x.post()}/* v18z: libera o botão na hora e manda o programa do PC parar (ou tirar da fila) */
 
 function subLightbox(p){
  const sub0=(store.photo(p.id)||p).sub||{};const st={cores:{...(sub0.cores||{})},logos:{...(sub0.logos||{})},cor:sub0.ultimaCor||'#1d4ed8',tool:'drop',vista:'frente',mostra:null};
@@ -1233,7 +1237,7 @@ function subLightbox(p){
   <div class="sub-view"><div class="sub-imgw"><img class="sub-img" alt="" src="${store.photoURL(p)}"><div class="sub-loupe" hidden><i></i><b></b></div></div>${p.note?`<div class="cap">${esc(p.note)}</div>`:''}</div>
   <aside class="sub-panel glass" aria-label="Sublimação">
    <div class="sub-h">Sublimação</div>
-   <div class="sub-ia">${SUB_KINDS.map(k=>`<span class="sub-ia-w" data-k="${k}"><button type="button" class="sub-ia-b" data-k="${k}" title="IA (ChatGPT, conversa nova): ${SUB_LBL[k]}">${SUB_LBL[k]}</button><i class="ia-ring" aria-hidden="true"></i></span>`).join('')}<button type="button" class="sub-gear" title="Editar os prompts" aria-label="Editar os prompts">${ic.gear}</button></div>
+   <div class="sub-ia">${SUB_KINDS.map(k=>`<span class="sub-ia-w" data-k="${k}"><button type="button" class="sub-ia-b" data-k="${k}" title="IA (ChatGPT, conversa nova): ${SUB_LBL[k]}">${SUB_LBL[k]}</button><i class="ia-ring" aria-hidden="true"></i><button type="button" class="sub-ia-x" data-k="${k}" title="Cancelar ${SUB_LBL[k]}" aria-label="Cancelar ${SUB_LBL[k]}">×</button></span>`).join('')}<button type="button" class="sub-gear" title="Editar os prompts" aria-label="Editar os prompts">${ic.gear}</button></div>
    <div class="sub-tools"><button type="button" class="sub-tool" data-t="drop" title="Conta-gotas: clique na imagem para pegar a cor">${ic.drop}<span>Conta-gotas</span></button><button type="button" class="sub-tool" data-t="bucket" title="Lata de tinta: clique numa parte do desenho para pintar">${ic.bucket}<span>Lata de tinta</span></button>
     <label class="sub-cur" title="Cor atual (clique para escolher à mão)"><input type="color" class="sub-cin"><i class="sub-sw"></i><code class="sub-hex"></code></label></div>
    <div class="sub-vista" role="group" aria-label="Lado"><button type="button" data-v="frente">Frente</button><button type="button" data-v="costas">Costas</button></div>
@@ -1256,7 +1260,7 @@ function subLightbox(p){
   lb.querySelectorAll('.sub-vista button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.vista));
   const reg=subRegiao(st.vista);svg.querySelectorAll('.sc-r').forEach(e=>{const k=reg[e.dataset.r],c=st.cores[k];e.style.fill=c||'';e.classList.toggle('vazio',!c);e.dataset.k=k;e.querySelector('title').textContent=SUB_PARTES[k]+(e.dataset.r==='dentro'?' (parte de dentro)':'')+(c?' — '+c.toUpperCase():' — sem cor')});
   lb.querySelectorAll('.sub-logos input').forEach(i=>i.checked=!!st.logos[i.dataset.n]);
-  SUB_KINDS.forEach(k=>{const on=SUB_BUSY.has(p.id+'|'+k);const w=lb.querySelector(`.sub-ia-w[data-k="${k}"]`);w.classList.toggle('busy',on);w.querySelector('button').disabled=on});
+  SUB_KINDS.forEach(k=>{const on=SUB_BUSY.has(p.id+'|'+k),x=SUB_STATE.get(p.id+'|'+k),fila=!!(on&&x&&x.st==='fila');const w=lb.querySelector(`.sub-ia-w[data-k="${k}"]`);w.classList.toggle('busy',on);w.classList.toggle('fila',fila);const b=w.querySelector('.sub-ia-b');b.disabled=on;b.textContent=fila?SUB_LBL[k]+' · na fila':SUB_LBL[k];b.title=fila?(x.n>1?'Na fila: há '+x.n+' pedidos na frente (use o × para cancelar)':'Na fila: espera o pedido anterior terminar (use o × para cancelar)'):on?'Gerando… (use o × para cancelar)':'IA (ChatGPT, conversa nova): '+SUB_LBL[k]});
   const r=resOf(store.photo(p.id)||p),th=lb.querySelector('.sub-thumbs');if(th.querySelector('.sub-esc'))return;/* escolhendo Frente/Costas: não redesenha */th.replaceChildren();
   const add=(lbl,q,kind)=>{const orig=!kind,busy=!orig&&ENVIANDO.has(q.id);const e=$(`<div class="sub-th${(orig?!st.mostra:st.mostra===q.id)?' on':''}" data-k="${kind||'original'}"><span class="sub-th-l">${esc(lbl)}</span><button type="button" class="sub-th-i" title="${orig?'Ver a original':'Ver '+esc(lbl)+' na tela'}"><img alt="" src="${store.photoURL(q)}"></button>${orig?'':`<div class="sub-th-a"><button type="button" class="sub-env"${busy?' disabled':''} title="Colocar ${esc(lbl)} no gabarito do Corel (não salva)">${busy?'Enviando…':'Enviar'}</button><button type="button" class="res-d" title="Baixar ${esc(lbl)}" aria-label="Baixar">${DL_IC}</button></div>`}</div>`);
    e.querySelector('.sub-th-i').onclick=ev=>{ev.stopPropagation();st.mostra=orig?null:q.id;mostrar(orig?p:q);paint()};
@@ -1285,6 +1289,7 @@ function subLightbox(p){
  svg.addEventListener('click',e=>{const t=e.target.closest('.sc-r');if(!t)return;e.stopPropagation();if(st.tool!=='bucket'){st.tool='bucket'}st.cores[t.dataset.k]=st.cor;paint();salvar()});
  lb.querySelectorAll('.sub-logos input').forEach(i=>i.onchange=()=>{st.logos[i.dataset.n]=i.checked;salvar()});
  lb.querySelectorAll('.sub-ia-b').forEach(b=>b.onclick=e=>{e.stopPropagation();runSubIA(store.photo(p.id)||p,b.dataset.k,()=>{if(lb.isConnected)paint()})});
+ lb.querySelectorAll('.sub-ia-x').forEach(b=>b.onclick=e=>{e.stopPropagation();cancelSubIA(p.id+'|'+b.dataset.k)});
  lb.querySelector('.sub-gear').onclick=e=>{e.stopPropagation();subEditorPrompts()};
  const corelB=lb.querySelector('.sub-corel');corelB.onclick=async e=>{e.stopPropagation();if(corelB.disabled)return;
   if(!Object.keys(st.cores).length&&!confirm('Nenhuma parte foi pintada. Enviar assim mesmo (só os logos não usados ficam sem cor)?'))return;
