@@ -1016,7 +1016,50 @@ const fmtDT=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return`${z(d.
 function renderOrders(){if(cur){ordEl.innerHTML='';return}const list=store.folders(null).filter(f=>f.isOrder).sort((a,b)=>b.createdAt-a.createdAt);
  ordEl.innerHTML=`<div class="q-head"><h2>Pedidos dos clientes</h2><span class="q-n">${list.length} pedido${list.length===1?'':'s'}</span></div><div class="o-grid"></div>${list.length?'':'<div class="q-empty">Nenhum pedido ainda. Os pedidos enviados pelos clientes no Mockup aparecem aqui.</div>'}`;
  const g=ordEl.querySelector('.o-grid');for(const f of list){const n=store.counts(f.id);const t=$(`<div class="tile order" draggable="true" data-folder="${f.id}" title="${esc(f.name)}">${ORD_SVG}<div class="nm">${esc(f.name)}</div><div class="sub">${fmtDT(f.createdAt)} · ${n.photos} foto${n.photos===1?'':'s'}</div></div>`);
-  t.onclick=()=>{if(!editing)go(f.id)};dragSource(t,{type:'folder',id:f.id});dropTarget(t,f.id);g.append(t)}}
+  t.onclick=()=>{if(!editing)go(f.id)};dragSource(t,{type:'folder',id:f.id});dropTarget(t,f.id);g.append(t)}
+ if(store.lan){ordEl.append(pcBox);pcStart()}}
+
+/* v18ab: Pedidos do site = .csv que o site de pedidos salva na pasta "Pedidos JC" do Google Drive. Só lê (o servidor do PC nunca altera a pasta). Só aparece no app da rede (localhost:8090). */
+const pcBox=$(`<section class="pc-box" aria-label="Pedidos do site"></section>`);let pcData=null,pcErr='',pcJson='',pcOpen=new Set(),pcTimer=0,pcBusy=false,pcEditing=false;
+const PC_K='jc-pc-vistos',pcKey=a=>a.nome+'|'+Math.round(a.mtime/1000);
+const pcVistos=()=>{try{const v=localStorage.getItem(PC_K);return v===null?null:new Set(JSON.parse(v))}catch(e){return null}};
+const pcMarca=(...ks)=>{const s=pcVistos()||new Set();ks.forEach(k=>s.add(k));try{localStorage.setItem(PC_K,JSON.stringify([...s].slice(-500)))}catch(e){}};
+const pcQuando=q=>{const m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(q||'');return m?`${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`:(q||'')};
+const pcUrl=p=>location.origin+'/jc-api/pedidos-clientes'+(p||'');
+async function pcLoad(force){if(pcBusy||!store.lan||(document.hidden&&!force))return;pcBusy=true;
+ try{const r=await fetch(pcUrl(),{cache:'no-store'});if(r.status===404){pcData=null;pcErr='antigo'}else{const j=await r.json();if(!j.ok)throw new Error(j.erro||'erro');pcData=j;pcErr='';
+   if(pcVistos()===null)pcMarca(...(j.arquivos||[]).map(pcKey))}}
+ catch(e){pcErr='rede'}finally{pcBusy=false}
+ const js_=JSON.stringify([pcData,pcErr]);if(js_!==pcJson&&!pcEditing){pcJson=js_;pcPaint()}}
+function pcStart(){if(pcTimer)return;pcTimer=setInterval(()=>{if(!cur&&pcBox.isConnected)pcLoad()},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!cur)pcLoad(true)});pcLoad(true)}
+function pcPaint(){const d=pcData;if(pcErr==='antigo'||(!d&&!pcErr)){pcBox.hidden=!pcErr;if(pcErr==='antigo')pcBox.innerHTML=`<div class="q-head"><h2>Pedidos do site</h2></div><div class="q-empty">O programa do PC da loja precisa ser atualizado para mostrar os pedidos do site.</div>`;return}
+ pcBox.hidden=false;const vistos=pcVistos()||new Set();const arqs=d?d.arquivos||[]:[];const novos=arqs.filter(a=>!vistos.has(pcKey(a))).length;
+ let h=`<div class="q-head"><h2>Pedidos do site</h2>${novos?`<span class="pc-new">${novos} novo${novos===1?'':'s'}</span>`:''}<span class="q-n">${d&&d.existe?arqs.length+' pedido'+(arqs.length===1?'':'s'):''}</span><button type="button" class="pc-ic" data-a="re" title="Atualizar agora" aria-label="Atualizar agora"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button></div>`;
+ if(pcErr==='rede'&&!d)h+=`<div class="q-empty">Sem conexão com o PC da loja. Tentando de novo…</div>`;
+ else if(d&&!d.existe){const ex='G:\\Meu Drive\\Pedidos JC';
+  h+=`<div class="pc-help"><b>${d.driveInstalado?'Ainda não achei a pasta “Pedidos JC”.':'Falta o Google Drive para computador neste PC.'}</b>
+   <ol>${d.driveInstalado?'':`<li>Instale o <a href="https://www.google.com/drive/download/" target="_blank" rel="noopener">Google Drive para computador</a> e entre com jcbolsaseuniformes@gmail.com.</li>`}<li>Espere a pasta <code>Pedidos JC</code> aparecer (normalmente <code>${esc(ex)}</code>).</li><li>${d.local?'Se ela estiver em outro lugar, escreva o caminho abaixo e clique em Salvar.':'No PC da loja, abra este endereço e informe a pasta.'}</li></ol>
+   ${d.motivo==='pasta-nao-existe'?`<div class="pc-warn">A pasta configurada não existe: ${esc(d.pasta)}</div>`:''}</div>`}
+ else if(d&&!arqs.length)h+=`<div class="q-empty">Nenhum pedido ainda. Quando um cliente enviar pelo site, ele aparece aqui sozinho.</div>`;
+ else if(d){h+=`<div class="pc-list">`;for(const a of arqs){const nv=!vistos.has(pcKey(a)),op=pcOpen.has(a.nome),k=esc(a.nome);
+  h+=`<div class="pc-it${nv?' nv':''}${op?' op':''}" data-n="${k}"><div class="pc-r1"><span class="pc-emp" title="${k}">${esc(a.empresa)}</span>${nv?'<span class="pc-new">Novo</span>':''}<span class="pc-tot">${a.total} peça${a.total===1?'':'s'}</span></div>
+   <div class="pc-r2"><span>${esc(pcQuando(a.quando))}</span>${a.erro?`<span class="pc-warn">${esc(a.erro)}</span>`:''}</div>
+   <div class="pc-sz">${(a.tamanhos||[]).map(([t,n])=>`<span class="pc-chip"><b>${esc(t)}</b> ${n}</span>`).join('')}</div>
+   <div class="pc-bt"><button type="button" class="m-btn" data-a="ver">${op?'Esconder':'Ver linhas'}</button><a class="m-btn" data-a="bx" href="${pcUrl('/arquivo?nome='+encodeURIComponent(a.nome))}" download="${k}">Baixar .csv</a>${d.local?`<button type="button" class="m-btn" data-a="ab">Abrir</button>`:''}</div>
+   ${op?`<div class="fv-scroll pc-tb"><table class="fv-t"><thead><tr><th>Nome</th><th>Número</th><th>Tamanho</th></tr></thead><tbody>${(a.linhas||[]).map(l=>`<tr><td>${esc(l[0])}</td><td>${esc(l[1])}</td><td>${esc(l[2])}</td></tr>`).join('')}</tbody></table>${a.cortado?'<div class="pc-more">Mostrando as primeiras 1000 linhas. Baixe o .csv para ver tudo.</div>':''}</div>`:''}</div>`}
+  h+=`</div>`}
+ if(d)h+=`<div class="pc-foot"><span title="${esc(d.pasta||'')}">${d.pasta?'Pasta: '+esc(d.pasta):'Pasta não definida'}</span>${d.local?`${d.existe?'<button type="button" class="pc-lk" data-a="ap">Abrir pasta</button>':''}<button type="button" class="pc-lk" data-a="tr">Trocar pasta</button>`:''}</div>${d.local&&(!d.existe||pcEditing)?`<form class="pc-form"><input type="text" placeholder="G:\\Meu Drive\\Pedidos JC" value="${esc(d.pasta||'')}" spellcheck="false" autocomplete="off"><button class="m-btn pri" type="submit">Salvar</button></form><div class="pc-msg"></div>`:''}`;
+ pcBox.innerHTML=h;pcBind()}
+function pcBind(){const post=(p,b)=>fetch(pcUrl(p),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(r=>r.json());
+ pcBox.querySelector('[data-a=re]')?.addEventListener('click',()=>pcLoad(true));
+ pcBox.querySelectorAll('.pc-it').forEach(el=>{const nome=el.dataset.n,a=(pcData?.arquivos||[]).find(x=>x.nome===nome);if(!a)return;const vis=()=>{pcMarca(pcKey(a));el.classList.remove('nv');el.querySelector('.pc-new')?.remove()};
+  el.querySelector('[data-a=ver]').onclick=()=>{vis();pcOpen.has(nome)?pcOpen.delete(nome):pcOpen.add(nome);pcJson='';pcPaint()};
+  el.querySelector('[data-a=bx]').addEventListener('click',vis);
+  const ab=el.querySelector('[data-a=ab]');if(ab)ab.onclick=async()=>{vis();ab.disabled=true;try{const j=await post('/abrir',{nome});if(!j.ok)toast(j.erro||'Não consegui abrir')}catch(e){toast('Não consegui abrir')}setTimeout(()=>{ab.disabled=false},1500)}});
+ pcBox.querySelector('[data-a=ap]')?.addEventListener('click',()=>post('/abrir',{}).then(j=>{if(!j.ok)toast(j.erro||'Não consegui abrir')}).catch(()=>{}));
+ pcBox.querySelector('[data-a=tr]')?.addEventListener('click',()=>{pcEditing=!pcEditing;pcJson='';pcPaint();pcBox.querySelector('.pc-form input')?.focus()});
+ const f=pcBox.querySelector('.pc-form');if(f){const inp=f.querySelector('input'),msg=pcBox.querySelector('.pc-msg');inp.addEventListener('focus',()=>{pcEditing=true});
+  f.onsubmit=async e=>{e.preventDefault();msg.textContent='';try{const j=await post('/pasta',{pasta:inp.value});if(!j.ok){msg.textContent=j.erro||'Não deu certo';return}pcEditing=false;pcJson='';await pcLoad(true)}catch(err){msg.textContent='Não deu certo'}}}}
 function parseCSV(t){t=t.replace(/^\ufeff/,'');const rows=[];let row=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===';'||ch===','&&!t.includes(';')){row.push(c);c=''}else if(ch==='\n'){row.push(c.replace(/\r$/,''));rows.push(row);row=[];c=''}else c+=ch}
  if(c||row.length){row.push(c.replace(/\r$/,''));rows.push(row)}return rows}
 function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
