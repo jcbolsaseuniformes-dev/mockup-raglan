@@ -258,6 +258,22 @@ async function compress(file,max=CFG.maxImageSize||1600,q=CFG.jpegQuality||.85){
  return new Promise(r=>c.toBlob(r,'image/jpeg',q))}
 
 // ---------- UI ----------
+
+/* v18ac: recursos de IA so no computador do administrador (a pagina aberta no proprio PC: localhost ou o IP do PC). Em outros aparelhos ficam visiveis mas bloqueados. */
+const AI_MSG='Apenas o computador do administrador tem acesso ao recurso';
+const AI_HOST_LOCAL=/^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i.test(location.hostname);
+let aiOK=AI_HOST_LOCAL;
+const aiReady=(async()=>{if(AI_HOST_LOCAL)return true;if(/github\.io$/i.test(location.hostname))return false;
+ try{const r=await fetch(location.origin+'/jc-api/local',{cache:'no-store'});if(r.ok){const j=await r.json();aiOK=!!j.local;return aiOK}}catch(e){}
+ return false})();
+const AI_SEL='.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.q-ai,.rec-b';
+function aiPaint(){document.body.classList.toggle('ai-off',!aiOK);
+ document.querySelectorAll(AI_SEL).forEach(b=>{if(!aiOK){if(!b.dataset.aiT)b.dataset.aiT=b.getAttribute('title')||'';b.setAttribute('title',AI_MSG);b.setAttribute('aria-disabled','true')}
+  else if(b.dataset.aiT!==undefined){if(b.dataset.aiT)b.setAttribute('title',b.dataset.aiT);else b.removeAttribute('title');delete b.dataset.aiT;b.removeAttribute('aria-disabled')}})}
+aiReady.then(aiPaint);
+new MutationObserver(()=>{if(!aiOK)aiPaint()}).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('click',e=>{if(aiOK)return;const b=e.target.closest&&e.target.closest(AI_SEL);if(!b)return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();toast(AI_MSG,3000)},true);
+function aiBlocked(){if(aiOK)return false;toast(AI_MSG,3000);return true}
 const $=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstElementChild};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const HIST_SVG=`<svg class="folder-ic hist-ic" viewBox="0 0 104 84"><defs><linearGradient id="hb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a96ab"/><stop offset="1" stop-color="#4d586b"/></linearGradient></defs><rect x="8" y="22" width="88" height="56" rx="8" fill="url(#hb)"/><rect x="4" y="10" width="96" height="16" rx="5" fill="#a9b4c6"/><rect x="40" y="32" width="24" height="6" rx="3" fill="#2b3343"/><circle cx="78" cy="62" r="15" fill="#1b2230" stroke="#cfe0f5" stroke-width="3"/><path d="M78 54v8l6 4" fill="none" stroke="#cfe0f5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -304,7 +320,8 @@ if(store.lan){/* v18i: aviso discreto quando o PC não responde / importação d
 const root=document.getElementById('pastas');let cur=null,lastView=undefined;
 // v12: split view — left 80% folders/photos, right 20% "Fila de impressão"
 const main=$(`<div class="p-main"></div>`);const qp=$(`<aside class="p-queue" aria-label="Fila de impressão"></aside>`);
-const left=$(`<div class="p-left"></div>`);const chatEl=$(`<section class="chat glass" aria-label="Chat"></section>`);left.append(main,chatEl);const ordEl=$(`<aside class="p-orders" aria-label="Pedidos dos clientes"></aside>`);root.append(ordEl,left,qp);const closedNotes=new Set(JSON.parse(sessionStorage.getItem('raglan-notes-closed')||'[]'));const saveClosed=()=>sessionStorage.setItem('raglan-notes-closed',JSON.stringify([...closedNotes]));const listNotesOpen=new Set();let drag=null;
+const left=$(`<div class="p-left"></div>`);const chatEl=$(`<section class="chat glass" aria-label="Chat"></section>`);left.append(main);const botBar=$(`<div class="p-bottom"></div>`),botTools=$(`<div class="p-btools"></div>`);botBar.append(botTools,chatEl);left.append(botBar);/* v18ac: botoes redondos numa linha a esquerda do Chat */
+for(const id of ['viewBtn','eyeBtn','trash']){const e=document.getElementById(id);if(e)botTools.append(e)}const ordEl=$(`<aside class="p-orders" aria-label="Pedidos dos clientes"></aside>`);root.append(ordEl,left,qp);const closedNotes=new Set(JSON.parse(sessionStorage.getItem('raglan-notes-closed')||'[]'));const saveClosed=()=>sessionStorage.setItem('raglan-notes-closed',JSON.stringify([...closedNotes]));const listNotesOpen=new Set();let drag=null;
 const trash=document.getElementById('trash');
 
 function msTime(t){return t&&t.toMillis?t.toMillis():t&&t.seconds?t.seconds*1000:typeof t==='number'?t:0}
@@ -427,6 +444,8 @@ main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/*
    const mb=document.createElement('div');mb.className='mbar';const tb=e.querySelector('.tech');tb.before(mb);mb.append(tb);
    {const wrap=$(`<span class="ia-wrap${IA_BUSY.has(p.id)?' busy':''}"><button type="button" class="ia-b" title="Enviar esta imagem para a IA (ChatGPT)" aria-label="IA">IA</button><i class="ia-ring" aria-hidden="true"></i></span>`);const ia=wrap.querySelector('.ia-b');ia.draggable=false;ia.onclick=ev=>{ev.stopPropagation();runIA(store.photo(p.id)||p,ia)};mb.append(wrap)}
    {const wrap=$(`<span class="vet-wrap${VET_BUSY.has(p.id)?' busy':''}"><button type="button" class="vet-b" title="Enviar esta imagem para o Vectorizer.AI" aria-label="Vetorizar">VET</button><i class="ia-ring" aria-hidden="true"></i></span>`);const vb=wrap.querySelector('.vet-b');vb.draggable=false;vb.onclick=ev=>{ev.stopPropagation();runVET(store.photo(p.id)||p,vb)};mb.append(wrap)}
+   {/* v18ac: botao de chat (icone) depois do VET — abre o chat de IA ja existente deste arquivo (openAI) */
+    const cb=$(`<button type="button" class="cht-b" title="Conversar com o ChatGPT / Grok sobre este arquivo" aria-label="Chat com IA deste arquivo">${AIC_IC}</button>`);cb.draggable=false;cb.onclick=ev=>{ev.stopPropagation();openAI(store.photo(p.id)||p)};mb.append(cb)}
   }
   if(LV){const rs=document.createElement('div');rs.className='res';e.append(rs);
    const rec=$(`<span class="rec-wrap${REC_BUSY.has(p.id)?' busy':''}"><button type="button" class="rec-b" aria-label="Recompilar">Recompilar</button><i class="ia-ring" aria-hidden="true"></i></span>`);
@@ -512,7 +531,7 @@ async function pickMode(title){return new Promise(res=>{const m=$(`<div class="m
  const done=v=>{m.remove();document.removeEventListener('keydown',key,true);res(v)};const key=e=>{if(e.key==='Escape'){e.preventDefault();done(null)}};
  m.addEventListener('mousedown',e=>{if(e.target===m)done(null)});m.querySelector('[data-a=c]').onclick=()=>done(null);
  m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>done(b.dataset.k));document.addEventListener('keydown',key,true);document.body.append(m);m.querySelector('[data-k]').focus()})}
-async function runIA(p,btn){if(editing||!p||IA_BUSY.has(p.id))return;
+async function runIA(p,btn){if(aiBlocked())return;if(editing||!p||IA_BUSY.has(p.id))return;
  let on=techOf(store.photo(p.id)||p),text=iaPromptFor(on);
  if(!text){const pick=await pickMode('Qual modo será usado nesta imagem?');if(!pick)return;
   try{await store.setTechniques(p.id,[pick],Date.now())}catch(err){console.warn(err);toast('Não foi possível salvar o modo');return}
@@ -690,7 +709,7 @@ function paintRec(id){const p=store.photo(id);
   b.title=on?'Recompilando…':(!has?'Use VET primeiro':'Reenviar o SVG atual ao Corel, com a quantidade e Frente/Costa de agora (sem gastar créditos de IA)');
  });
 }
-async function runRecompilar(p){if(editing||!p||REC_BUSY.has(p.id)||VET_BUSY.has(p.id))return;
+async function runRecompilar(p){if(aiBlocked())return;if(editing||!p||REC_BUSY.has(p.id)||VET_BUSY.has(p.id))return;
  const svgQ=resOf(p).svg&&resOf(p).svg.q;if(!svgQ){toast('Use VET primeiro');return}
  REC_BUSY.add(p.id);paintRec(p.id);
  try{
@@ -705,7 +724,7 @@ async function runRecompilar(p){if(editing||!p||REC_BUSY.has(p.id)||VET_BUSY.has
  }catch(err){console.warn('Recompilar:',err);toast(/acao invalida/i.test(err.message||'')?'Para recompilar, atualize o JC Chat Bridge no PC (1.1.9).':'Recompilar: '+vetErr(err))}
  finally{REC_BUSY.delete(p.id);paintRec(p.id)}}
 
-async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id)||REC_BUSY.has(p.id))return;
+async function runVET(p,btn){if(aiBlocked())return;if(editing||!p||VET_BUSY.has(p.id)||REC_BUSY.has(p.id))return;
  const BR=bridgeBase(),fT=bridgeFetch(BR);
  VET_BUSY.add(p.id);const paint0=()=>document.querySelectorAll(`.ph[data-photo="${p.id}"] .vet-wrap`).forEach(w=>{const on=VET_BUSY.has(p.id);w.classList.toggle('busy',on);const b=w.querySelector('.vet-b');if(b)b.title=on?'Vetorizando… (pode levar alguns minutos)':'Enviar esta imagem para o Vectorizer.AI'});const paint=()=>{paint0();paintRes(p.id);paintRec(p.id)};paint();
  try{const src=store.fullURL?await store.fullURL(p):store.photoURL(p);const origBlob=await (await fetch(src)).blob();let blob=origBlob;/* v18r: a imagem como está no site, sem reduzir, vai para o PC */
@@ -729,8 +748,8 @@ async function runVET(p,btn){if(editing||!p||VET_BUSY.has(p.id)||REC_BUSY.has(p.
   catch(e2){console.warn('VET enviados:',e2);toast(/acao invalida/i.test(e2.message||'')?`Vetor salvo na linha da original (vetorizou ${via}). Para enviar ao WhatsApp e ao CorelDRAW, atualize o JC Chat Bridge no PC (1.1.8).`:`Vetor salvo na linha da original (vetorizou ${via}), mas não foi enviado ao PC: ${vetErr(e2)}`,9000)}}
  catch(err){console.warn('VET:',err);toast('Vetor: '+vetErr(err))}
  finally{VET_BUSY.delete(p.id);paint()}}
-async function openAI(p){if(editing)return;try{const m=await import('./aichat.js?v=18i');const f=store.folder(store.homeOf?store.homeOf(p.id):p.folderId);m.openAIChat({store,photo:p,name:dispName(p),folderName:f?f.name:'',clientId:CLIENT_ID})}catch(e){console.warn('chat IA:',e);toast('Não consegui abrir o chat da IA')}}
-async function openQuickAI(){try{const m=await import('./aichat.js?v=18i');m.openAIChat({store,photo:null,name:'Chat rápido de IA',folderName:'',clientId:CLIENT_ID,ephemeral:true})}catch(e){console.warn('chat IA rápido:',e);toast('Não consegui abrir o chat da IA')}}
+async function openAI(p){if(aiBlocked())return;if(editing)return;try{const m=await import('./aichat.js?v=18ad');const f=store.folder(store.homeOf?store.homeOf(p.id):p.folderId);m.openAIChat({store,photo:p,name:dispName(p),folderName:f?f.name:'',clientId:CLIENT_ID})}catch(e){console.warn('chat IA:',e);toast('Não consegui abrir o chat da IA')}}
+async function openQuickAI(){if(aiBlocked())return;try{const m=await import('./aichat.js?v=18ad');m.openAIChat({store,photo:null,name:'Chat rápido de IA',folderName:'',clientId:CLIENT_ID,ephemeral:true})}catch(e){console.warn('chat IA rápido:',e);toast('Não consegui abrir o chat da IA')}}
 function lightbox(id){const p=typeof id==='object'?id:store.photo(id);if(!p)return;if(isSubItem(p))return subLightbox(p);const lb=$(`<div class="lb"><button class="x" title="Fechar">×</button><img src="${store.photoURL(p)}">${p.note?`<div class="cap">${esc(p.note)}</div>`:''}</div>`);
  const close=()=>{lb.remove();document.removeEventListener('keydown',k)};const k=e=>{if(e.key==='Escape')close()};lb.onclick=e=>{if(e.target!==lb.querySelector('img'))close()};document.addEventListener('keydown',k);document.body.append(lb);store.fullURL(p).then(u=>{if(u)lb.querySelector('img').src=u}).catch(()=>{})}
 
@@ -1015,11 +1034,20 @@ const ORD_SVG=`<svg class="folder-ic ord-ic" viewBox="0 0 104 84"><defs><linearG
 const fmtDT=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return`${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`};
 function renderOrders(){if(cur){ordEl.innerHTML='';return}const list=store.folders(null).filter(f=>f.isOrder).sort((a,b)=>b.createdAt-a.createdAt);
  ordEl.innerHTML=`<div class="q-head"><h2>Pedidos dos clientes</h2><span class="q-n">${list.length} pedido${list.length===1?'':'s'}</span></div><div class="o-grid"></div>${list.length?'':'<div class="q-empty">Nenhum pedido ainda. Os pedidos enviados pelos clientes no Mockup aparecem aqui.</div>'}`;
+ ordEl.classList.toggle('pc-hide-old',!PC_OLD_ON);/* v18ac: esconde 'Pedidos dos clientes' (voltar: PC_OLD_ON=true) */
  const g=ordEl.querySelector('.o-grid');for(const f of list){const n=store.counts(f.id);const t=$(`<div class="tile order" draggable="true" data-folder="${f.id}" title="${esc(f.name)}">${ORD_SVG}<div class="nm">${esc(f.name)}</div><div class="sub">${fmtDT(f.createdAt)} · ${n.photos} foto${n.photos===1?'':'s'}</div></div>`);
   t.onclick=()=>{if(!editing)go(f.id)};dragSource(t,{type:'folder',id:f.id});dropTarget(t,f.id);g.append(t)}
- if(store.lan){ordEl.append(pcBox);pcStart()}}
+ if(store.lan){ordEl.append(pcBox);pcStart()}
+ else if(!PC_OLD_ON)ordEl.classList.add('pc-no-lan')}
 
 /* v18ab: Pedidos do site = .csv que o site de pedidos salva na pasta "Pedidos JC" do Google Drive. Só lê (o servidor do PC nunca altera a pasta). Só aparece no app da rede (localhost:8090). */
+/* v18ac: seta na divisoria esconde/mostra o painel da direita (desktop), lembrado neste aparelho */
+const rpChev=$(`<button type="button" class="rp-chev" title="Esconder pedidos" aria-label="Esconder pedidos"><i></i></button>`);root.append(rpChev);
+const RP_KEY='jc-right-collapsed';
+function rpApply(){const on=localStorage.getItem(RP_KEY)==='1';root.classList.toggle('rp-collapsed',on);rpChev.title=rpChev.ariaLabel=on?'Mostrar pedidos':'Esconder pedidos';rpChev.setAttribute('aria-expanded',String(!on))}
+rpChev.onclick=()=>{localStorage.setItem(RP_KEY,localStorage.getItem(RP_KEY)==='1'?'0':'1');rpApply()};rpApply();
+const PC_FOOT_ON=false;/* v18ac: rodape (pasta / Abrir pasta / Trocar pasta) e textos de ajuda/instalacao escondidos; true = mostra */
+const PC_OLD_ON=false;/* v18ac: secao antiga 'Pedidos dos clientes' (pedidos do Mockup) escondida a pedido; true = mostra de novo */
 const pcBox=$(`<section class="pc-box" aria-label="Pedidos do site"></section>`);let pcData=null,pcErr='',pcJson='',pcOpen=new Set(),pcTimer=0,pcBusy=false,pcEditing=false;
 const PC_K='jc-pc-vistos',pcKey=a=>a.nome+'|'+Math.round(a.mtime/1000);
 const pcVistos=()=>{try{const v=localStorage.getItem(PC_K);return v===null?null:new Set(JSON.parse(v))}catch(e){return null}};
@@ -1032,23 +1060,23 @@ async function pcLoad(force){if(pcBusy||!store.lan||(document.hidden&&!force))re
  catch(e){pcErr='rede'}finally{pcBusy=false}
  const js_=JSON.stringify([pcData,pcErr]);if(js_!==pcJson&&!pcEditing){pcJson=js_;pcPaint()}}
 function pcStart(){if(pcTimer)return;pcTimer=setInterval(()=>{if(!cur&&pcBox.isConnected)pcLoad()},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!cur)pcLoad(true)});pcLoad(true)}
-function pcPaint(){const d=pcData;if(pcErr==='antigo'||(!d&&!pcErr)){pcBox.hidden=!pcErr;if(pcErr==='antigo')pcBox.innerHTML=`<div class="q-head"><h2>Pedidos do site</h2></div><div class="q-empty">O programa do PC da loja precisa ser atualizado para mostrar os pedidos do site.</div>`;return}
+function pcPaint(){const d=pcData;if(pcErr==='antigo'||(!d&&!pcErr)){pcBox.hidden=!pcErr;if(pcErr==='antigo')pcBox.innerHTML=`<div class="q-head"><h2>Pedidos do site</h2></div>${PC_FOOT_ON?'<div class="q-empty">O programa do PC da loja precisa ser atualizado para mostrar os pedidos do site.</div>':''}`;return}
  pcBox.hidden=false;const vistos=pcVistos()||new Set();const arqs=d?d.arquivos||[]:[];const novos=arqs.filter(a=>!vistos.has(pcKey(a))).length;
  let h=`<div class="q-head"><h2>Pedidos do site</h2>${novos?`<span class="pc-new">${novos} novo${novos===1?'':'s'}</span>`:''}<span class="q-n">${d&&d.existe?arqs.length+' pedido'+(arqs.length===1?'':'s'):''}</span><button type="button" class="pc-ic" data-a="re" title="Atualizar agora" aria-label="Atualizar agora"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button></div>`;
- if(pcErr==='rede'&&!d)h+=`<div class="q-empty">Sem conexão com o PC da loja. Tentando de novo…</div>`;
- else if(d&&!d.existe){const ex='G:\\Meu Drive\\Pedidos JC';
+ if(PC_FOOT_ON&&pcErr==='rede'&&!d)h+=`<div class="q-empty">Sem conexão com o PC da loja. Tentando de novo…</div>`;
+ else if(PC_FOOT_ON&&d&&!d.existe){const ex='G:\\Meu Drive\\Pedidos JC';
   h+=`<div class="pc-help"><b>${d.driveInstalado?'Ainda não achei a pasta “Pedidos JC”.':'Falta o Google Drive para computador neste PC.'}</b>
    <ol>${d.driveInstalado?'':`<li>Instale o <a href="https://www.google.com/drive/download/" target="_blank" rel="noopener">Google Drive para computador</a> e entre com jcbolsaseuniformes@gmail.com.</li>`}<li>Espere a pasta <code>Pedidos JC</code> aparecer (normalmente <code>${esc(ex)}</code>).</li><li>${d.local?'Se ela estiver em outro lugar, escreva o caminho abaixo e clique em Salvar.':'No PC da loja, abra este endereço e informe a pasta.'}</li></ol>
    ${d.motivo==='pasta-nao-existe'?`<div class="pc-warn">A pasta configurada não existe: ${esc(d.pasta)}</div>`:''}</div>`}
- else if(d&&!arqs.length)h+=`<div class="q-empty">Nenhum pedido ainda. Quando um cliente enviar pelo site, ele aparece aqui sozinho.</div>`;
+ else if(PC_FOOT_ON&&d&&!arqs.length)h+=`<div class="q-empty">Nenhum pedido ainda. Quando um cliente enviar pelo site, ele aparece aqui sozinho.</div>`;
  else if(d){h+=`<div class="pc-list">`;for(const a of arqs){const nv=!vistos.has(pcKey(a)),op=pcOpen.has(a.nome),k=esc(a.nome);
   h+=`<div class="pc-it${nv?' nv':''}${op?' op':''}" data-n="${k}"><div class="pc-r1"><span class="pc-emp" title="${k}">${esc(a.empresa)}</span>${nv?'<span class="pc-new">Novo</span>':''}<span class="pc-tot">${a.total} peça${a.total===1?'':'s'}</span></div>
    <div class="pc-r2"><span>${esc(pcQuando(a.quando))}</span>${a.erro?`<span class="pc-warn">${esc(a.erro)}</span>`:''}</div>
    <div class="pc-sz">${(a.tamanhos||[]).map(([t,n])=>`<span class="pc-chip"><b>${esc(t)}</b> ${n}</span>`).join('')}</div>
-   <div class="pc-bt"><button type="button" class="m-btn" data-a="ver">${op?'Esconder':'Ver linhas'}</button><a class="m-btn" data-a="bx" href="${pcUrl('/arquivo?nome='+encodeURIComponent(a.nome))}" download="${k}">Baixar .csv</a>${d.local?`<button type="button" class="m-btn" data-a="ab">Abrir</button>`:''}</div>
+   <div class="pc-bt"><button type="button" class="m-btn" data-a="ver">${op?'Esconder':'Ver linhas'}</button><a class="m-btn" data-a="bx" href="${pcUrl('/arquivo?nome='+encodeURIComponent(a.nome))}" download="${k}">Baixar .csv</a></div>
    ${op?`<div class="fv-scroll pc-tb"><table class="fv-t"><thead><tr><th>Nome</th><th>Número</th><th>Tamanho</th></tr></thead><tbody>${(a.linhas||[]).map(l=>`<tr><td>${esc(l[0])}</td><td>${esc(l[1])}</td><td>${esc(l[2])}</td></tr>`).join('')}</tbody></table>${a.cortado?'<div class="pc-more">Mostrando as primeiras 1000 linhas. Baixe o .csv para ver tudo.</div>':''}</div>`:''}</div>`}
   h+=`</div>`}
- if(d)h+=`<div class="pc-foot"><span title="${esc(d.pasta||'')}">${d.pasta?'Pasta: '+esc(d.pasta):'Pasta não definida'}</span>${d.local?`${d.existe?'<button type="button" class="pc-lk" data-a="ap">Abrir pasta</button>':''}<button type="button" class="pc-lk" data-a="tr">Trocar pasta</button>`:''}</div>${d.local&&(!d.existe||pcEditing)?`<form class="pc-form"><input type="text" placeholder="G:\\Meu Drive\\Pedidos JC" value="${esc(d.pasta||'')}" spellcheck="false" autocomplete="off"><button class="m-btn pri" type="submit">Salvar</button></form><div class="pc-msg"></div>`:''}`;
+ if(PC_FOOT_ON&&d)h+=`<div class="pc-foot"><span title="${esc(d.pasta||'')}">${d.pasta?'Pasta: '+esc(d.pasta):'Pasta não definida'}</span>${d.local?`${d.existe?'<button type="button" class="pc-lk" data-a="ap">Abrir pasta</button>':''}<button type="button" class="pc-lk" data-a="tr">Trocar pasta</button>`:''}</div>${PC_FOOT_ON&&d.local&&(!d.existe||pcEditing)?`<form class="pc-form"><input type="text" placeholder="G:\\Meu Drive\\Pedidos JC" value="${esc(d.pasta||'')}" spellcheck="false" autocomplete="off"><button class="m-btn pri" type="submit">Salvar</button></form><div class="pc-msg"></div>`:''}`;
  pcBox.innerHTML=h;pcBind()}
 function pcBind(){const post=(p,b)=>fetch(pcUrl(p),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(r=>r.json());
  pcBox.querySelector('[data-a=re]')?.addEventListener('click',()=>pcLoad(true));
@@ -1249,7 +1277,7 @@ function subEditorPrompts(){const cur=subPrompts();const m=$(`<div class="m-back
  m.querySelector('[data-a=r]').onclick=()=>m.querySelectorAll('textarea').forEach(t=>t.value=SUB_PROMPTS_PADRAO[t.dataset.k]);
  m.querySelector('[data-a=s]').onclick=()=>{const o={};m.querySelectorAll('textarea').forEach(t=>{const v=t.value.trim();if(v&&v!==SUB_PROMPTS_PADRAO[t.dataset.k])o[t.dataset.k]=v});localStorage.setItem('jc-sub-prompts',JSON.stringify(o));toast('Prompts salvos neste aparelho');done()};
  document.addEventListener('keydown',key,true);document.body.append(m)}
-async function runSubIA(p,kind,onPaint){const key=p.id+'|'+kind;if(editing||!p||SUB_BUSY.has(key))return;
+async function runSubIA(p,kind,onPaint){if(aiBlocked())return;const key=p.id+'|'+kind;if(editing||!p||SUB_BUSY.has(key))return;
  const BR=bridgeBase(),fT=bridgeFetch(BR),text=subPrompts()[kind];
  const stt={st:'envio',n:0,cancel:false,job:null,post:null};SUB_STATE.set(key,stt);SUB_BUSY.add(key);const paint=()=>{paintRes(p.id);onPaint&&onPaint()};paint();/* v18z: estado (na fila / gerando) e cancelar */
  try{const src=store.fullURL?await store.fullURL(p):store.photoURL(p);let blob=await (await fetch(src)).blob();
@@ -1317,7 +1345,7 @@ function subLightbox(p){
   const sp=specOf(store.photo(p.id)||p);if(!!sp.frente!==!!sp.costa)return enviarCorel(sp.frente?'imagem-frente':'imagem-costas',q);
   const a=el.querySelector('.sub-th-a');if(a.querySelector('.sub-esc'))return;const w=$(`<div class="sub-esc" role="group" aria-label="Onde vai a imagem?"><button type="button" data-v="imagem-frente">Frente</button><button type="button" data-v="imagem-costas">Costas</button></div>`);
   w.querySelectorAll('button').forEach(b=>b.onclick=ev=>{ev.stopPropagation();w.remove();enviarCorel(b.dataset.v,q)});a.replaceChildren(w)};
- const enviarCorel=async(parte,q)=>{ENVIANDO.add(q.id);paint();
+ const enviarCorel=async(parte,q)=>{if(aiBlocked())return;ENVIANDO.add(q.id);paint();
   try{const u=store.fullURL?await store.fullURL(q):store.photoURL(q);const b=await (await fetch(u)).blob();
    const res=await vecJob(bridgeBase(),'sub-'+p.id+'-'+Date.now().toString(36),{acao:'sublimacao-enviar',cardName:dispName(p),nome:dispName(p),parte,imagem:await asDataURL(b)},330000);
    const r=res.vec&&res.vec.sublimacao;if(!r)throw new Error('O PC não confirmou.');if(!r.ok)throw new Error(r.erro||'O CorelDRAW não conseguiu colocar a imagem.');
@@ -1334,7 +1362,7 @@ function subLightbox(p){
  lb.querySelectorAll('.sub-ia-b').forEach(b=>b.onclick=e=>{e.stopPropagation();runSubIA(store.photo(p.id)||p,b.dataset.k,()=>{if(lb.isConnected)paint()})});
  lb.querySelectorAll('.sub-ia-x').forEach(b=>b.onclick=e=>{e.stopPropagation();cancelSubIA(p.id+'|'+b.dataset.k)});
  lb.querySelector('.sub-gear').onclick=e=>{e.stopPropagation();subEditorPrompts()};
- const corelB=lb.querySelector('.sub-corel');corelB.onclick=async e=>{e.stopPropagation();if(corelB.disabled)return;
+ const corelB=lb.querySelector('.sub-corel');corelB.onclick=async e=>{e.stopPropagation();if(aiBlocked())return;if(corelB.disabled)return;
   if(!Object.keys(st.cores).length&&!confirm('Nenhuma parte foi pintada. Enviar assim mesmo (só os logos não usados ficam sem cor)?'))return;
   corelB.disabled=true;corelB.textContent='Pintando no Corel…';
   try{clearTimeout(saveT);await store.setSub?.(p.id,{cores:st.cores,logos:st.logos,ultimaCor:st.cor,at:Date.now()}).catch(()=>{});

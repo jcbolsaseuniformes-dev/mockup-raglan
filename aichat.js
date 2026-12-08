@@ -45,6 +45,11 @@ const verMin=(v,m)=>{const a=String(v||'0').split('.').map(Number),b=m.split('.'
 const imgSrc=u=>!u?'':/^(data:|blob:|https?:)/.test(u)?u:BR+u;
 
 let open=null;
+
+const AI_MSG='Apenas o computador do administrador tem acesso ao recurso';
+const AI_HOST_LOCAL=/^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i.test(location.hostname);
+let aiOK=AI_HOST_LOCAL;
+const aiReady=(async()=>{if(AI_HOST_LOCAL)return true;if(/github\.io$/i.test(location.hostname))return false;try{const r=await fetch(location.origin+'/jc-api/local',{cache:'no-store'});if(r.ok){const j=await r.json();aiOK=!!j.local}}catch(e){}return aiOK})();
 export async function openAIChat({store,photo,name,folderName,clientId,ephemeral}={}){
  if(open)open.close();
  const card=(ephemeral||!photo)?('rapido-'+uid()):photo.id;let prov=localStorage.getItem('jc-ai-prov')==='grok'?'grok':'gpt';
@@ -75,9 +80,9 @@ export async function openAIChat({store,photo,name,folderName,clientId,ephemeral
  document.body.append(ov);document.body.classList.add('aic-open');
  const close=()=>{if(S.closed)return;S.closed=true;ov.remove();document.body.classList.remove('aic-open');removeEventListener('keydown',kd,true);S.statusUnsub?.();clearInterval(S.stTimer);open=null};
  open={close};
- const kd=e=>{if(e.key==='Escape'){if(ov.querySelector('.aic-ask'))return;if(ov.querySelector('.aic-pcmenu')){ov.querySelector('.aic-pcmenu').remove();e.stopPropagation();e.preventDefault();return}if(ov.querySelector('.aic-lb')){ov.querySelector('.aic-lb').remove()}else if(!ov.querySelector('.aic-pm').hidden){ov.querySelector('.aic-pm').hidden=true}else if(ov.classList.contains('vec-on')){vecClose()}else close();e.stopPropagation();e.preventDefault()}};addEventListener('keydown',kd,true);
+ const kd=e=>{if(e.key==='Escape'){if(ov.querySelector('.aic-ask'))return;if(ov.querySelector('.aic-pcmenu')){ov.querySelector('.aic-pcmenu').remove();e.stopPropagation();e.preventDefault();return}if(ov.querySelector('.aic-cv')){ov.querySelector('.aic-cv').remove()}else if(ov.querySelector('.aic-lb')){ov.querySelector('.aic-lb').remove()}else if(!ov.querySelector('.aic-pm').hidden){ov.querySelector('.aic-pm').hidden=true}else if(ov.classList.contains('vec-on')){vecClose()}else close();e.stopPropagation();e.preventDefault()}};addEventListener('keydown',kd,true);
  q('.aic-x').onclick=close;
- q('.aic-ref').onclick=()=>viewer(refFull||thumb);
+ q('.aic-ref').onclick=()=>{if(ephemeral||!photo)return viewer(refFull||thumb);cropViewer(refFull||thumb)};/* v18ac */
  // ---------- provedor ----------
  const paintProv=()=>{pb.className='aic-prov p-'+prov;pb.innerHTML=`<span>${P[prov].s}</span>`;pb.title=`Usando ${P[prov].n}. Clique para escolher ChatGPT, Grok ou Vectorizer`;ta.placeholder=`Mensagem para o ${P[prov].n}…`;ov.dataset.prov=prov;paintPend();paintStatus()};
  const pm=q('.aic-pm');const menu=o=>{pm.hidden=!o;pb.setAttribute('aria-expanded',o?'true':'false');pm.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===prov))};
@@ -167,6 +172,55 @@ export async function openAIChat({store,photo,name,folderName,clientId,ephemeral
   list.querySelectorAll('.aic-im').forEach(el=>{el.onclick=e=>{if(e.target.closest('.aic-dl'))return;viewer(el.dataset.src)};const d=el.querySelector('.aic-dl');if(d)d.onclick=()=>download(el.dataset.src)});
   list.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>janela('mostrar',b.dataset.show));
   list.scrollTop=list.scrollHeight;list.querySelectorAll('img').forEach(i=>{if(!i.complete)i.addEventListener('load',()=>{list.scrollTop=list.scrollHeight},{once:true})})}
+ /* v18ac: visualizador da imagem referente com zoom (Ctrl+roda / pinca) e recorte por arrastar. Enter (ou ✓ no celular) anexa o recorte ao campo de mensagem; NAO envia para a IA. O arquivo original nunca e alterado. */
+ function cropViewer(src){
+  if(ov.querySelector('.aic-cv'))return;
+  const coarse=matchMedia('(pointer:coarse)').matches;
+  const v=$(`<div class="aic-cv" tabindex="-1"><div class="aic-cv-stage"><img alt="Imagem referente" draggable="false"><div class="aic-cv-sel" hidden><i class="h nw"></i><i class="h ne"></i><i class="h sw"></i><i class="h se"></i></div></div>
+   <div class="aic-cv-tip">Arraste sobre a imagem para selecionar um pedaço · Ctrl + roda do mouse para dar zoom · ${coarse?'toque em ✓ para anexar':'Enter anexa o recorte à mensagem'}</div>
+   <div class="aic-cv-tools"><button type="button" class="aic-cv-ok" title="Anexar o recorte à mensagem" aria-label="Anexar o recorte à mensagem">✓</button><button type="button" class="aic-cv-x" title="Fechar (Esc)" aria-label="Fechar">×</button></div></div>`);
+  ov.append(v);const stage=v.querySelector('.aic-cv-stage'),img=v.querySelector('img'),sel=v.querySelector('.aic-cv-sel'),ok=v.querySelector('.aic-cv-ok');
+  let bmp=null,scale=1,tx=0,ty=0,fitS=1,box=null;const pts=new Map();let drag=null,pinch=null;
+  const close=()=>{v.remove();removeEventListener('keydown',key,true)};
+  const apply=()=>{img.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`};
+  const clamp=()=>{const W=stage.clientWidth,H=stage.clientHeight,w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+   tx=w<=W?(W-w)/2:Math.min(0,Math.max(W-w,tx));ty=h<=H?(H-h)/2:Math.min(0,Math.max(H-h,ty))};
+  const fit=()=>{const W=stage.clientWidth,H=stage.clientHeight;fitS=Math.min(W/img.naturalWidth,H/img.naturalHeight)||1;scale=fitS;tx=(W-img.naturalWidth*scale)/2;ty=(H-img.naturalHeight*scale)/2;apply()};
+  img.onload=fit;(async()=>{try{const b=await (await fetch(src)).blob();bmp=await createImageBitmap(b);img.src=URL.createObjectURL(b)}catch(e){img.src=src}})();
+  const zoomAt=(cx,cy,f)=>{const r=stage.getBoundingClientRect(),x=cx-r.left,y=cy-r.top;const ns=Math.min(fitS*12,Math.max(fitS*0.5,scale*f));const k=ns/scale;tx=x-(x-tx)*k;ty=y-(y-ty)*k;scale=ns;clamp();apply();paintSel()};
+  v.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey){zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*0.01))}else{tx-=e.deltaX;ty-=e.deltaY;clamp();apply();paintSel()}},{passive:false});
+  const toImg=(cx,cy)=>{const r=stage.getBoundingClientRect();return{x:(cx-r.left-tx)/scale,y:(cy-r.top-ty)/scale}};
+  const paintSel=()=>{if(!box){sel.hidden=true;ok.classList.remove('on');return}sel.hidden=false;ok.classList.add('on');
+   const x=Math.min(box.x0,box.x1),y=Math.min(box.y0,box.y1),w=Math.abs(box.x1-box.x0),h=Math.abs(box.y1-box.y0);
+   sel.style.left=(tx+x*scale)+'px';sel.style.top=(ty+y*scale)+'px';sel.style.width=(w*scale)+'px';sel.style.height=(h*scale)+'px'};
+  const hitHandle=(cx,cy)=>{if(!box)return null;const r=stage.getBoundingClientRect(),x=cx-r.left,y=cy-r.top;const X0=tx+Math.min(box.x0,box.x1)*scale,X1=tx+Math.max(box.x0,box.x1)*scale,Y0=ty+Math.min(box.y0,box.y1)*scale,Y1=ty+Math.max(box.y0,box.y1)*scale;const t=coarse?26:12;
+   for(const [n,hx,hy] of [['nw',X0,Y0],['ne',X1,Y0],['sw',X0,Y1],['se',X1,Y1]])if(Math.hypot(x-hx,y-hy)<=t)return n;return null};
+  stage.addEventListener('pointerdown',e=>{if(e.target.closest('.aic-cv-tools'))return;stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),mx:(a.x+b.x)/2,my:(a.y+b.y)/2};drag=null;return}
+   const h=hitHandle(e.clientX,e.clientY);const p=toImg(e.clientX,e.clientY);
+   if(h){const bx={x0:Math.min(box.x0,box.x1),y0:Math.min(box.y0,box.y1),x1:Math.max(box.x0,box.x1),y1:Math.max(box.y0,box.y1)};box=bx;
+    drag={mode:'resize',h}}
+   else{box={x0:p.x,y0:p.y,x1:p.x,y1:p.y};drag={mode:'new'}}
+   paintSel()});
+  stage.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(pinch&&pts.size===2){const [a,b]=[...pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;if(pinch.d>0)zoomAt(mx,my,d/pinch.d);tx+=mx-pinch.mx;ty+=my-pinch.my;clamp();apply();paintSel();pinch={d,mx,my};return}
+   if(!drag)return;const p=toImg(e.clientX,e.clientY);const W=img.naturalWidth,H=img.naturalHeight;p.x=Math.max(0,Math.min(W,p.x));p.y=Math.max(0,Math.min(H,p.y));
+   if(drag.mode==='new'){box.x1=p.x;box.y1=p.y}
+   else{const h=drag.h;if(h.includes('w'))box.x0=p.x;else box.x1=p.x;if(h.includes('n'))box.y0=p.y;else box.y1=p.y}
+   paintSel()});
+  const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(drag&&pts.size===0){drag=null;if(box&&(Math.abs(box.x1-box.x0)*scale<6||Math.abs(box.y1-box.y0)*scale<6)){box=null;paintSel()}}};
+  stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+  async function confirm(){if(!box){toast('Arraste sobre a imagem para selecionar um pedaço.');return}
+   const x=Math.round(Math.min(box.x0,box.x1)),y=Math.round(Math.min(box.y0,box.y1)),w=Math.round(Math.abs(box.x1-box.x0)),h=Math.round(Math.abs(box.y1-box.y0));if(w<2||h<2)return;
+   const srcB=bmp||img;const sx=(bmp?bmp.width:img.naturalWidth)/(img.naturalWidth||1);const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*sx));c.height=Math.max(1,Math.round(h*sx));
+   c.getContext('2d').drawImage(srcB,x*sx,y*sx,w*sx,h*sx,0,0,c.width,c.height);
+   const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)return;
+   const base=(name||'imagem').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]+/g,'-');
+   addFiles([new File([blob],`${base} - recorte.png`,{type:'image/png'})]);close()}
+  const key=e=>{if(!v.isConnected)return;if(e.key==='Enter'){e.preventDefault();e.stopPropagation();confirm()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};
+  addEventListener('keydown',key,true);
+  ok.onclick=e=>{e.stopPropagation();confirm()};v.querySelector('.aic-cv-x').onclick=e=>{e.stopPropagation();close()};
+  new ResizeObserver(()=>{if(img.naturalWidth){fit();paintSel()}}).observe(stage);setTimeout(()=>v.focus({preventScroll:true}),30)}
  function viewer(src){const v=$(`<div class="aic-lb"><img src="${esc(src)}" alt=""><button class="aic-x" title="Fechar">×</button></div>`);v.onclick=()=>v.remove();ov.append(v)}
  async function download(src){try{const b=await (await fetch(src)).blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${(name||'imagem').replace(/[\\/:*?"<>|]+/g,'_')} - ${P[prov].s} ${new Date().toLocaleString('pt-BR').replace(/[/:]/g,'-')}.${(b.type.split('/')[1]||'png').replace('jpeg','jpg')}`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}catch(e){window.open(src,'_blank')}}
  const saveCache=()=>{if(!ephemeral)idb.put(card,{msgs:S.msgs.slice(-200),conv:S.conv,at:Date.now()})};
@@ -195,7 +249,7 @@ export async function openAIChat({store,photo,name,folderName,clientId,ephemeral
  async function loadHistory(){try{const r=await fetchT(BR+'/history?card='+encodeURIComponent(card),{cache:'no-store'},6000);const h=await r.json();S.msgs=h.msgs||[];S.conv=h.conv||{};S.vec=h.vec||null;saveCache();if(ov.classList.contains('vec-on'))vecPaint()}catch(e){if(!ephemeral){const c=await idb.get(card);if(c){S.msgs=c.msgs||[];S.conv=c.conv||{}}}}paint();paintPend()}
  // ---------- enviar ----------
  S.typing={};
- q('form').onsubmit=async e=>{e.preventDefault();const text=ta.value.trim();const p=prov;
+ q('form').onsubmit=async e=>{e.preventDefault();await aiReady;if(!aiOK)return toast(AI_MSG);const text=ta.value.trim();const p=prov;
   if(!text){ta.focus();if(S.pend.length||refPending())ta.placeholder='Escreva o comando para a imagem…';return}
   if(S.busy[p])return toast(`Espere o ${P[p].n} terminar a resposta anterior.`);
   if(S.mode!=='local'&&S.mode!=='nuvem'){await connect();if(S.mode!=='local'&&S.mode!=='nuvem')return toast('O programa do PC não está ligado.')}

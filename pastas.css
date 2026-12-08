@@ -1295,3 +1295,79 @@ body.pastas-list .lf .ph .rec-wrap.busy .rec-b{cursor:progress;border-color:#2f8
 @media (max-width:900px){
  .p-orders .pc-box{flex:0 0 auto}.p-orders:has(.pc-box:not([hidden])) .o-grid{max-height:none}.pc-list{max-height:70dvh}
 }
+
+/* v18ac: esconde a secao antiga "Pedidos dos clientes" (codigo e dados continuam). Para voltar: PC_OLD_ON=true em pastas.js */
+.p-orders.pc-hide-old>.q-head,.p-orders.pc-hide-old>.o-grid,.p-orders.pc-hide-old>.q-empty{display:none!important}
+.p-orders.pc-hide-old .pc-box{border-top:0}
+#pastas.at-root .p-orders.pc-no-lan{display:none!important}
+#pastas.at-root:has(.p-orders.pc-no-lan) .p-left{flex:1 1 100%;width:100%}
+
+/* v18ac: os 3 botoes redondos (lista/icones, olho, lixeira) ficam numa linha horizontal a esquerda da barra do Chat, sem flutuar sobre o conteudo */
+.p-bottom{flex:none;display:flex;align-items:flex-end;gap:10px;min-width:0}
+.p-btools{flex:none;display:none;align-items:center;gap:8px}
+body.pastas-on .p-btools{display:flex}
+.p-bottom .chat{flex:1 1 auto;min-width:0;margin:0 14px 0 0}
+body.pastas-on .p-bottom #viewBtn,body.pastas-on .p-bottom #eyeBtn,body.pastas-on .p-bottom #trash{position:static;left:auto;right:auto;top:auto;bottom:auto;inset:auto;flex:none;margin:0}
+body.pastas-on .p-bottom{margin:0 0 14px 14px}
+@media (max-width:900px){
+ body.pastas-on .p-bottom{position:fixed;left:10px;right:10px;bottom:calc(var(--qh,60px) + 26px + env(safe-area-inset-bottom));margin:0;z-index:27;gap:8px}
+ body.pastas-on #pastas.at-root .p-bottom{bottom:calc(16px + env(safe-area-inset-bottom))}
+ body.pastas-on .p-bottom .chat{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;margin:0}
+ body.pastas-on .p-bottom #viewBtn,body.pastas-on .p-bottom #eyeBtn,body.pastas-on .p-bottom #trash{width:40px;height:40px}
+ body.kb-open.pastas-on .p-bottom{bottom:calc(var(--kb,0px) + 6px)!important;z-index:40}
+}
+@media (max-width:900px) and (max-height:500px){
+ body.pastas-on #pastas .p-bottom{bottom:calc(12px + env(safe-area-inset-bottom));right:calc(min(400px,46vw) + 20px)}
+ body.pastas-on #pastas.at-root .p-bottom{right:10px}
+}
+@media (max-width:420px){
+ body.pastas-on .p-bottom #viewBtn,body.pastas-on .p-bottom #eyeBtn,body.pastas-on .p-bottom #trash{width:36px;height:36px}
+ .p-bottom{gap:6px}.p-btools{gap:5px}
+}
+
+/* v18ac: seta na divisoria (mesmo estilo da seta do Chat) */
+.rp-chev{display:none}
+@media (min-width:901px){
+ #pastas.at-root .rp-chev{display:flex;align-items:center;justify-content:center;position:absolute;top:50%;right:50%;transform:translate(50%,-50%);width:22px;height:44px;border-radius:11px;border:1px solid rgba(255,255,255,.16);background:#1a2130;z-index:25;padding:0;cursor:pointer;transition:right .2s}
+ #pastas.at-root .rp-chev i{width:7px;height:7px;border-right:2px solid #9fb3cc;border-bottom:2px solid #9fb3cc;transform:rotate(-45deg);margin-right:2px;transition:transform .2s}
+ #pastas.at-root .rp-chev:hover{border-color:#5aa6ff}#pastas.at-root .rp-chev:hover i{border-color:#dfe6f0}
+ #pastas.at-root.rp-collapsed .rp-chev{right:0;transform:translate(0,-50%);border-radius:11px 0 0 11px}
+ #pastas.at-root.rp-collapsed .rp-chev i{transform:rotate(135deg);margin-right:0;margin-left:3px}
+ #pastas.at-root.rp-collapsed .p-orders{display:none!important}
+ #pastas.at-root.rp-collapsed .p-left{flex:1 1 100%!important;width:100%!important}
+}
+#pastas.at-root:has(> .p-orders.pc-no-lan) .rp-chev{display:none!important}
+
+/* v18ac: botoes do mesmo tamanho da barra do Chat fechada, alinhados no centro dela */
+body.pastas-on .p-bottom #viewBtn,body.pastas-on .p-bottom #eyeBtn,body.pastas-on .p-bottom #trash{width:38px;height:38px}
+body.pastas-on .p-bottom #viewBtn svg,body.pastas-on .p-bottom #eyeBtn svg,body.pastas-on .p-bottom #trash svg{width:18px;height:18px}
+.p-bottom.chat-open .p-btools{margin-bottom:0}
+@media (max-width:900px){body.pastas-on .p-bottom #viewBtn,body.pastas-on .p-bottom #eyeBtn,body.pastas-on .p-bottom #trash{width:40px;height:40px}}
+@media (max-width:420px){body.pastas-on .p-bottom #viewBtn,body.pastas-on .p-bottom #eyeBtn,body.pastas-on .p-bottom #trash{width:38px;height:38px}}
+
+@media (max-width:900px){
+ body.pastas-on.pastas-list #pastas .p-main{padding-bottom:calc(var(--qh,60px) + 110px + env(safe-area-inset-bottom))}
+ body.pastas-on.pastas-list #pastas.at-root .p-main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+}
+
+/* v18ac: botao redondo de chat depois do VET */
+body.pastas-list .lf .ph .cht-b{position:relative;width:28px;height:28px;padding:0;flex:none;border-radius:50%;border:1.5px solid #2f8cff;background:linear-gradient(180deg,rgba(30,38,54,.96),rgba(16,21,32,.96));box-shadow:0 0 10px rgba(40,130,255,.45);cursor:pointer;display:flex;align-items:center;justify-content:center}
+body.pastas-list .lf .ph .cht-b svg{width:17px;height:17px;display:block}
+body.pastas-list .lf .ph .cht-b:hover{transform:scale(1.08)}
+
+/* v18ac: visualizador com zoom e recorte da imagem referente */
+.aic-cv{position:absolute;inset:0;z-index:8;background:rgba(4,7,12,.94);display:flex;flex-direction:column;outline:none}
+.aic-cv-stage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:crosshair}
+.aic-cv-stage img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none;background:repeating-conic-gradient(#1a2130 0 25%,#141a26 0 50%) 0 0/16px 16px}
+.aic-cv-sel{position:absolute;border:2px solid #4aa0ff;background:rgba(74,160,255,.14);box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
+.aic-cv-sel .h{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #2f8cff;pointer-events:auto}
+.aic-cv-sel .nw{left:-8px;top:-8px;cursor:nwse-resize}.aic-cv-sel .se{right:-8px;bottom:-8px;cursor:nwse-resize}
+.aic-cv-sel .ne{right:-8px;top:-8px;cursor:nesw-resize}.aic-cv-sel .sw{left:-8px;bottom:-8px;cursor:nesw-resize}
+.aic-cv-tip{flex:none;padding:8px 14px;text-align:center;color:#b9c6d8;font-size:12.5px;background:rgba(10,15,24,.8)}
+.aic-cv-tools{position:absolute;top:12px;right:14px;display:flex;gap:10px;z-index:2}
+.aic-cv-tools button{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(20,26,38,.85);color:#e8edf5;font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.aic-cv-ok{display:none!important}
+@media (pointer:coarse){.aic-cv-ok{display:flex!important;opacity:.45}.aic-cv-ok.on{opacity:1;background:linear-gradient(180deg,#22c55e,#15803d);border-color:#4ade80;color:#fff}}
+
+/* v18ac: IA bloqueada fora do PC do administrador */
+body.ai-off :is(.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.q-ai,.rec-b){opacity:.42;filter:grayscale(.7);cursor:not-allowed!important}
