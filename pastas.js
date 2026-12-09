@@ -1456,15 +1456,15 @@ function subLightbox(p){
  const alvoB=lb.querySelector('.sub-alvo');
  const pintarAlvo=()=>{const a=lerAlvoCorel();const n=alvoB.querySelector('.sub-alvo-n');n.textContent=a?nomeAlvoCorel(a):'Padrão';alvoB.title=a?('Enviar e Pintar editam: '+nomeAlvoCorel(a)):'Escolher o arquivo do CorelDRAW que o Enviar e o Pintar vão editar'};
  pintarAlvo();
- alvoB.onclick=async e=>{e.stopPropagation();if(aiBlocked())return;
+ const abrirAlvo=async(ancora,aoEscolher)=>{
   document.querySelectorAll('.sub-alvo-menu').forEach(m=>m.remove());
   const menu=$(`<div class="sub-alvo-menu" role="listbox" aria-label="Arquivos abertos no CorelDRAW"><div class="sub-alvo-h">Arquivos abertos no CorelDRAW</div><div class="sub-alvo-l">Lendo…</div></div>`);
   document.body.append(menu);
-  const pos=()=>{const r=alvoB.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.left,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.min(r.bottom+6,innerHeight-menu.offsetHeight-8)+'px'};
+  const pos=()=>{const r=ancora.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.left,innerWidth-menu.offsetWidth-8))+'px';const abaixo=r.bottom+6+menu.offsetHeight<=innerHeight-8;menu.style.top=(abaixo?r.bottom+6:Math.max(8,r.top-menu.offsetHeight-6))+'px'};
   pos();
-  const fechar=ev=>{if(ev.target.closest&&(ev.target.closest('.sub-alvo-menu')||ev.target.closest('.sub-alvo')))return;menu.remove();document.removeEventListener('mousedown',fechar,true)};
+  const fechar=ev=>{if(ev.target.closest&&(ev.target.closest('.sub-alvo-menu')||ancora.contains(ev.target)))return;menu.remove();document.removeEventListener('mousedown',fechar,true)};
   setTimeout(()=>document.addEventListener('mousedown',fechar,true),0);
-  const item=(lbl,sub,on,sel)=>{const b=$(`<button type="button" class="sub-alvo-i${sel?' on':''}" role="option"><b>${esc(lbl)}</b>${sub?`<small>${esc(sub)}</small>`:''}</button>`);b.onclick=ev=>{ev.stopPropagation();on();menu.remove();document.removeEventListener('mousedown',fechar,true);pintarAlvo()};return b};
+  const item=(lbl,sub,on,sel)=>{const b=$(`<button type="button" class="sub-alvo-i${sel?' on':''}" role="option"><b>${esc(lbl)}</b>${sub?`<small>${esc(sub)}</small>`:''}</button>`);b.onclick=ev=>{ev.stopPropagation();on();menu.remove();document.removeEventListener('mousedown',fechar,true);pintarAlvo();aoEscolher&&aoEscolher()};return b};
   try{const j=await listarDocsCorelSite();
    const lista=menu.querySelector('.sub-alvo-l');lista.replaceChildren();
    const atual=lerAlvoCorel();
@@ -1472,12 +1472,16 @@ function subLightbox(p){
    if(!j.corel){lista.append($(`<div class="sub-alvo-vazio">${esc(j.erro||'O CorelDRAW não está aberto.')}</div>`))}
    else if(!j.documentos.length){lista.append($(`<div class="sub-alvo-vazio">Nenhum arquivo aberto (o original não aparece aqui).</div>`))}
    else for(const d of j.documentos){const sel=!!(atual&&normCaminhoCorel(atual.arquivo)===normCaminhoCorel(d.arquivo));lista.append(item(nomeAlvoCorel(d),d.arquivo,()=>gravarAlvoCorel(d),sel))}
-   if(atual&&j.corel&&!j.documentos.some(d=>normCaminhoCorel(d.arquivo)===normCaminhoCorel(atual.arquivo))){lista.append($(`<div class="sub-alvo-vazio">O arquivo escolhido não está mais aberto. O Enviar vai usar o arquivo de sempre.</div>`))}
+   if(atual&&j.corel&&!j.documentos.some(d=>normCaminhoCorel(d.arquivo)===normCaminhoCorel(atual.arquivo))){lista.append($(`<div class="sub-alvo-vazio">O arquivo escolhido não está mais aberto. Enviar e Pintar vão usar o arquivo de sempre.</div>`))}
    pos();
-  }catch(err){menu.querySelector('.sub-alvo-l').textContent='Não consegui ler os arquivos do CorelDRAW.';pos()}
+  }catch(err){const l=menu.querySelector('.sub-alvo-l');l.replaceChildren($(`<div class="sub-alvo-vazio">Não consegui ler os arquivos do CorelDRAW.</div>`),item('Padrão','Gabarito de sempre',()=>gravarAlvoCorel(null),!lerAlvoCorel()));pos()}
  };
+ alvoB.onclick=e=>{e.stopPropagation();if(aiBlocked())return;abrirAlvo(alvoB,null)};
  const corelB=lb.querySelector('.sub-corel');corelB.onclick=async e=>{e.stopPropagation();if(aiBlocked())return;if(corelB.disabled)return;
   if(!Object.keys(st.cores).length&&!confirm('Nenhuma parte foi pintada. Enviar assim mesmo (só os logos não usados ficam sem cor)?'))return;
+  abrirAlvo(corelB,pintarNoCorel)};
+ /* v18al: Pintar no Corel sempre pergunta em qual arquivo aberto vai pintar (pré-seleciona a última escolha) */
+ const pintarNoCorel=async()=>{
   corelB.disabled=true;corelB.textContent='Pintando no Corel…';
   try{clearTimeout(saveT);await store.setSub?.(p.id,{cores:st.cores,logos:st.logos,ultimaCor:st.cor,at:Date.now()}).catch(()=>{});
    const res=await vecJob(bridgeBase(),'sub-'+p.id+'-'+Date.now().toString(36),{acao:'sublimacao-pintar',cardName:dispName(p),nome:dispName(p),cores:st.cores,logos:st.logos,documento:(lerAlvoCorel()||{}).arquivo||''},330000);
