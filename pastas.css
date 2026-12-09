@@ -1370,7 +1370,7 @@ body.pastas-list .lf .ph .cht-b:hover{transform:scale(1.08)}
 @media (pointer:coarse){.aic-cv-ok{display:flex!important;opacity:.45}.aic-cv-ok.on{opacity:1;background:linear-gradient(180deg,#22c55e,#15803d);border-color:#4ade80;color:#fff}}
 
 /* v18ac: IA bloqueada fora do PC do administrador */
-body.ai-off :is(.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.q-ai,.rec-b){opacity:.42;filter:grayscale(.7);cursor:not-allowed!important}
+body.ai-off :is(.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.sub-alvo,.q-ai,.rec-b){opacity:.42;filter:grayscale(.7);cursor:not-allowed!important}
 
 /* v18ae: item desativado do menu ainda mostra a dica ao passar o mouse */
 .ctx button:disabled{pointer-events:auto}
@@ -1388,3 +1388,20 @@ input.jc-file{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer
 #jc-alt[hidden]{display:none}
 #jc-alt .alt-b{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
 #jc-alt button{flex:1 1 auto;min-height:40px;padding:8px 12px;border-radius:10px;border:1px solid #2f8cff;background:#12335f;color:#fff;font:700 13px Nunito,sans-serif}
+
+/* v18ai: botao para escolher o documento aberto do CorelDRAW que o Enviar edita */
+.sub-thumbs-row{display:flex;align-items:center;gap:8px}
+.sub-thumbs-row .sub-thumbs{flex:1 1 auto;min-width:0}
+.sub-alvo{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;max-width:120px;height:32px;padding:0 9px;border-radius:9px;border:1.5px solid #2f8cff;background:linear-gradient(180deg,rgba(30,38,54,.96),rgba(16,21,32,.96));color:#dfe8f5;font:800 12px/1 Nunito,sans-serif;cursor:pointer}
+.sub-alvo svg{flex:0 0 auto}
+.sub-alvo-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sub-alvo:hover{background:rgba(47,140,255,.18)}
+.sub-alvo-menu{position:fixed;z-index:10050;min-width:220px;max-width:min(340px,calc(100vw - 16px));max-height:min(320px,70vh);overflow:auto;padding:8px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:#151b28;color:#e7eef8;box-shadow:0 12px 32px rgba(0,0,0,.45);font:700 12.5px/1.25 Nunito,sans-serif}
+.sub-alvo-h{padding:4px 6px 8px;color:#9fb0c8;font-size:11px;font-weight:800}
+.sub-alvo-i{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:#e7eef8;cursor:pointer}
+.sub-alvo-i:hover{background:rgba(47,140,255,.16)}
+.sub-alvo-i.on{background:rgba(47,140,255,.22);outline:1px solid rgba(74,160,255,.6)}
+.sub-alvo-i b{font-weight:800}
+.sub-alvo-i small{color:#9fb0c8;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.sub-alvo-vazio{padding:8px;color:#c9d4e4;font-weight:700}
+@media (max-width:760px){.sub-alvo{height:36px;max-width:140px}}

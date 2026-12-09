@@ -330,7 +330,7 @@ let aiOK=AI_HOST_LOCAL;
 const aiReady=(async()=>{if(AI_HOST_LOCAL)return true;if(/github\.io$/i.test(location.hostname))return false;
  try{const r=await fetch(location.origin+'/jc-api/local',{cache:'no-store'});if(r.ok){const j=await r.json();aiOK=!!j.local;return aiOK}}catch(e){}
  return false})();
-const AI_SEL='.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.q-ai,.rec-b';
+const AI_SEL='.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.sub-alvo,.q-ai,.rec-b';
 function aiPaint(){document.body.classList.toggle('ai-off',!aiOK);
  document.querySelectorAll(AI_SEL).forEach(b=>{if(!aiOK){if(!b.dataset.aiT)b.dataset.aiT=b.getAttribute('title')||'';b.setAttribute('title',AI_MSG);b.setAttribute('aria-disabled','true')}
   else if(b.dataset.aiT!==undefined){if(b.dataset.aiT)b.setAttribute('title',b.dataset.aiT);else b.removeAttribute('title');delete b.dataset.aiT;b.removeAttribute('aria-disabled')}})}
@@ -1377,6 +1377,17 @@ async function runSubIA(p,kind,onPaint){if(aiBlocked())return;const key=p.id+'|'
  finally{SUB_BUSY.delete(key);SUB_STATE.delete(key);paint()}}
 function cancelSubIA(key){const x=SUB_STATE.get(key);if(!x)return;x.cancel=true;if(x.post)x.post()}/* v18z: libera o botão na hora e manda o programa do PC parar (ou tirar da fila) */
 
+/* v18ai: escolher qual documento ABERTO do CorelDRAW o Enviar edita. Lembrado neste aparelho. */
+const ALVO_COREL_KEY='jc-corel-enviar-doc';
+function lerAlvoCorel(){try{const j=JSON.parse(localStorage.getItem(ALVO_COREL_KEY)||'null');if(j&&j.arquivo)return j}catch(e){}return null}
+function gravarAlvoCorel(d){if(!d||!d.arquivo)localStorage.removeItem(ALVO_COREL_KEY);else localStorage.setItem(ALVO_COREL_KEY,JSON.stringify({arquivo:d.arquivo,titulo:d.titulo||''}))}
+function nomeAlvoCorel(d){const n=(d&&(d.titulo||d.arquivo))||'';return String(n).replace(/^.*[\\/]/,'').replace(/\.cdr$/i,'')||'Padrão'}
+function normCaminhoCorel(p){return String(p||'').replace(/\//g,'\\').replace(/\\+$/,'').toLowerCase()}
+const ORIGINAL_GABARITO='c:\\users\\beb\\desktop\\pedidos de sublimação\\gabaritos\\gabarito - auto - tradicional (nomes fora molde - corrigido).cdr';
+function ehGabaritoOriginal(arquivo){const n=normCaminhoCorel(arquivo);if(!n)return false;if(n===ORIGINAL_GABARITO)return true;return /\\gabaritos\\[^\\]+$/i.test(n)}
+async function listarDocsCorelSite(){const BR=bridgeBase();const r=await bridgeFetch(BR)(BR+'/corel/documentos',{cache:'no-store'},20000);const j=await r.json();
+ const docs=Array.isArray(j.documentos)?j.documentos:(j.documentos?[j.documentos]:[]);
+ return {ok:!!j.ok,corel:!!j.corel,erro:j.erro||'',documentos:docs.filter(d=>d&&d.arquivo&&!ehGabaritoOriginal(d.arquivo))}}
 function subLightbox(p){
  const sub0=(store.photo(p.id)||p).sub||{};const st={cores:{...(sub0.cores||{})},logos:{...(sub0.logos||{})},cor:sub0.ultimaCor||'#1d4ed8',tool:'drop',vista:'frente',mostra:null};
  const ic={drop:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5"/><path d="M17 2.5a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3z"/><path d="M14.5 7.5L5 17l-1 4 4-1 9.5-9.5"/></svg>',
@@ -1394,7 +1405,7 @@ function subLightbox(p){
     <path class="sc-out" d="${CAMISA_P.contorno}"/>
     ${['dentro','corpo','mangaL','mangaR','ribL','ribR','gola'].map(r=>`<path class="sc-r" data-r="${r}" d="${CAMISA_P[r]}"><title></title></path>`).join('')}
    </svg>
-   <div class="sub-res" hidden><div class="sub-st">Resultados da IA <small>(Enviar coloca no Corel, sem salvar)</small></div><div class="sub-thumbs"></div></div>
+   <div class="sub-res" hidden><div class="sub-st">Resultados da IA <small>(Enviar coloca no Corel, sem salvar)</small></div><div class="sub-thumbs-row"><div class="sub-thumbs"></div><button type="button" class="sub-alvo" title="Escolher o arquivo do CorelDRAW que o Enviar vai editar"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><circle cx="6" cy="6" r=".6" fill="currentColor"/><circle cx="8.2" cy="6" r=".6" fill="currentColor"/></svg><span class="sub-alvo-n">Padrão</span></button></div></div>
    <div class="sub-logos"><div class="sub-st">Logos usados <small>(os não marcados ficam sem cor no Corel)</small></div>${SUB_LOGOS.map(([n,l])=>`<label><input type="checkbox" data-n="${n}"> ${n} ${l}</label>`).join('')}</div>
    <div class="sub-acts"><button type="button" class="m-btn pri sub-corel">Pintar no Corel</button></div>
   </aside></div>`);
@@ -1425,10 +1436,12 @@ function subLightbox(p){
   w.querySelectorAll('button').forEach(b=>b.onclick=ev=>{ev.stopPropagation();w.remove();enviarCorel(b.dataset.v,q)});a.replaceChildren(w)};
  const enviarCorel=async(parte,q)=>{if(aiBlocked())return;ENVIANDO.add(q.id);paint();
   try{const u=store.fullURL?await store.fullURL(q):store.photoURL(q);const b=await (await fetch(u)).blob();
-   const res=await vecJob(bridgeBase(),'sub-'+p.id+'-'+Date.now().toString(36),{acao:'sublimacao-enviar',cardName:dispName(p),nome:dispName(p),parte,imagem:await asDataURL(b)},330000);
+   const alvo=lerAlvoCorel();const res=await vecJob(bridgeBase(),'sub-'+p.id+'-'+Date.now().toString(36),{acao:'sublimacao-enviar',cardName:dispName(p),nome:dispName(p),parte,imagem:await asDataURL(b),documento:alvo&&alvo.arquivo||''},330000);
    const r=res.vec&&res.vec.sublimacao;if(!r)throw new Error('O PC não confirmou.');if(!r.ok)throw new Error(r.erro||'O CorelDRAW não conseguiu colocar a imagem.');
    const onde={frente:'na Frente',costas:'nas Costas',manga:'nas mangas (curta e longa, dos dois lados)','imagem-frente':'no centro da Frente','imagem-costas':'no centro das Costas'}[parte];
-   toast(`Imagem colocada ${onde} no CorelDRAW. Não salvei o arquivo: confira e salve no Corel.`,8000)}
+   const avisos=(r.avisos||[]).filter(Boolean);
+   const noDoc=r.documento?` (${r.documento})`:'';
+   toast(`Imagem colocada ${onde} no CorelDRAW${noDoc}. Não salvei o arquivo: confira e salve no Corel.`+(avisos.length?' '+avisos.join(' '):''),9000)}
   catch(err){console.warn('Enviar ao Corel:',err);toast(/acao invalida/i.test(err.message||'')?'Para enviar ao Corel, atualize o JC Chat Bridge no PC (1.2.0).':'Enviar: '+(err.message||'não deu certo'),8000)}
   finally{ENVIANDO.delete(q.id);if(lb.isConnected)paint()}};
  const mostrar=q=>{img.src=store.photoURL(q);img.closest('.sub-imgw').classList.toggle('chk',!!(q&&(q.resKind||q.id!==p.id)));(store.fullURL?store.fullURL(q):Promise.resolve(null)).then(u=>{if(u)img.src=u}).catch(()=>{})};
@@ -1440,6 +1453,29 @@ function subLightbox(p){
  lb.querySelectorAll('.sub-ia-b').forEach(b=>b.onclick=e=>{e.stopPropagation();runSubIA(store.photo(p.id)||p,b.dataset.k,()=>{if(lb.isConnected)paint()})});
  lb.querySelectorAll('.sub-ia-x').forEach(b=>b.onclick=e=>{e.stopPropagation();cancelSubIA(p.id+'|'+b.dataset.k)});
  lb.querySelector('.sub-gear').onclick=e=>{e.stopPropagation();subEditorPrompts()};
+ const alvoB=lb.querySelector('.sub-alvo');
+ const pintarAlvo=()=>{const a=lerAlvoCorel();const n=alvoB.querySelector('.sub-alvo-n');n.textContent=a?nomeAlvoCorel(a):'Padrão';alvoB.title=a?('Enviar edita: '+nomeAlvoCorel(a)):'Escolher o arquivo do CorelDRAW que o Enviar vai editar'};
+ pintarAlvo();
+ alvoB.onclick=async e=>{e.stopPropagation();if(aiBlocked())return;
+  document.querySelectorAll('.sub-alvo-menu').forEach(m=>m.remove());
+  const menu=$(`<div class="sub-alvo-menu" role="listbox" aria-label="Arquivos abertos no CorelDRAW"><div class="sub-alvo-h">Arquivos abertos no CorelDRAW</div><div class="sub-alvo-l">Lendo…</div></div>`);
+  document.body.append(menu);
+  const pos=()=>{const r=alvoB.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.left,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.min(r.bottom+6,innerHeight-menu.offsetHeight-8)+'px'};
+  pos();
+  const fechar=ev=>{if(ev.target.closest&&(ev.target.closest('.sub-alvo-menu')||ev.target.closest('.sub-alvo')))return;menu.remove();document.removeEventListener('mousedown',fechar,true)};
+  setTimeout(()=>document.addEventListener('mousedown',fechar,true),0);
+  const item=(lbl,sub,on,sel)=>{const b=$(`<button type="button" class="sub-alvo-i${sel?' on':''}" role="option"><b>${esc(lbl)}</b>${sub?`<small>${esc(sub)}</small>`:''}</button>`);b.onclick=ev=>{ev.stopPropagation();on();menu.remove();document.removeEventListener('mousedown',fechar,true);pintarAlvo()};return b};
+  try{const j=await listarDocsCorelSite();
+   const lista=menu.querySelector('.sub-alvo-l');lista.replaceChildren();
+   const atual=lerAlvoCorel();
+   lista.append(item('Padrão','Gabarito de sempre',()=>gravarAlvoCorel(null),!atual));
+   if(!j.corel){lista.append($(`<div class="sub-alvo-vazio">${esc(j.erro||'O CorelDRAW não está aberto.')}</div>`))}
+   else if(!j.documentos.length){lista.append($(`<div class="sub-alvo-vazio">Nenhum arquivo aberto (o original não aparece aqui).</div>`))}
+   else for(const d of j.documentos){const sel=!!(atual&&normCaminhoCorel(atual.arquivo)===normCaminhoCorel(d.arquivo));lista.append(item(nomeAlvoCorel(d),d.arquivo,()=>gravarAlvoCorel(d),sel))}
+   if(atual&&j.corel&&!j.documentos.some(d=>normCaminhoCorel(d.arquivo)===normCaminhoCorel(atual.arquivo))){lista.append($(`<div class="sub-alvo-vazio">O arquivo escolhido não está mais aberto. O Enviar vai usar o arquivo de sempre.</div>`))}
+   pos();
+  }catch(err){menu.querySelector('.sub-alvo-l').textContent='Não consegui ler os arquivos do CorelDRAW.';pos()}
+ };
  const corelB=lb.querySelector('.sub-corel');corelB.onclick=async e=>{e.stopPropagation();if(aiBlocked())return;if(corelB.disabled)return;
   if(!Object.keys(st.cores).length&&!confirm('Nenhuma parte foi pintada. Enviar assim mesmo (só os logos não usados ficam sem cor)?'))return;
   corelB.disabled=true;corelB.textContent='Pintando no Corel…';
