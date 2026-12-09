@@ -1438,7 +1438,7 @@ function subLightbox(p){
   try{const u=store.fullURL?await store.fullURL(q):store.photoURL(q);const b=await (await fetch(u)).blob();
    const alvo=lerAlvoCorel();const res=await vecJob(bridgeBase(),'sub-'+p.id+'-'+Date.now().toString(36),{acao:'sublimacao-enviar',cardName:dispName(p),nome:dispName(p),parte,imagem:await asDataURL(b),documento:alvo&&alvo.arquivo||''},330000);
    const r=res.vec&&res.vec.sublimacao;if(!r)throw new Error('O PC não confirmou.');if(!r.ok)throw new Error(r.erro||'O CorelDRAW não conseguiu colocar a imagem.');
-   const onde={frente:'na Frente',costas:'nas Costas',manga:'nas mangas (curta e longa, dos dois lados)','imagem-frente':'no centro da Frente','imagem-costas':'no centro das Costas'}[parte];
+   const onde={frente:'na Frente',costas:'nas Costas',manga:'nas mangas (curta, longa e raglan, dos dois lados)','imagem-frente':'no centro da Frente','imagem-costas':'no centro das Costas'}[parte];
    const avisos=(r.avisos||[]).filter(Boolean);
    const noDoc=r.documento?` (${r.documento})`:'';
    toast(`Imagem colocada ${onde} no CorelDRAW${noDoc}. Não salvei o arquivo: confira e salve no Corel.`+(avisos.length?' '+avisos.join(' '):''),9000)}
