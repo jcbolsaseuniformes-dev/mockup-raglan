@@ -1405,3 +1405,10 @@ input.jc-file{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer
 .sub-alvo-i small{color:#9fb0c8;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .sub-alvo-vazio{padding:8px;color:#c9d4e4;font-weight:700}
 @media (max-width:760px){.sub-alvo{height:36px;max-width:140px}}
+
+/* v18ak: o painel rola em vez de espremer a camiseta de cores */
+.sub-panel>*{flex-shrink:0}
+.sub-camisa{flex:0 0 auto}
+.sub-logos-row{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.sub-logos-row label{white-space:nowrap}
+@media (max-width:760px){.sub-logos-row{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}}
