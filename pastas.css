@@ -1376,9 +1376,15 @@ body.ai-off :is(.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.q-ai,.re
 .ctx button:disabled{pointer-events:auto}
 
 /* v18af: input de arquivo fora da tela, mas nao display:none (alguns celulares nao abrem o seletor) */
-input.jc-file{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;}
+input.jc-file{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1}
 
 /* v18ag: aviso visivel no topo (nao some atras do chat / barra de baixo) */
 #jc-note{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:92vw;z-index:100000;padding:10px 16px;border-radius:12px;background:#0f1b30;border:1px solid #2f8cff;color:#fff;font:600 14px/1.35 Nunito,sans-serif;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.55);pointer-events:none}
 #jc-note.bad{border-color:#ef4444;background:#3a1216}
 #jc-note[hidden]{display:none}
+
+/* v18ah: opcoes quando o seletor do celular volta sem foto */
+#jc-alt{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(92vw,420px);z-index:100001;padding:12px 14px;border-radius:14px;background:#0f1b30;border:1px solid #ef4444;color:#fff;font:600 14px/1.35 Nunito,sans-serif;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.55)}
+#jc-alt[hidden]{display:none}
+#jc-alt .alt-b{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+#jc-alt button{flex:1 1 auto;min-height:40px;padding:8px 12px;border-radius:10px;border:1px solid #2f8cff;background:#12335f;color:#fff;font:700 13px Nunito,sans-serif}
