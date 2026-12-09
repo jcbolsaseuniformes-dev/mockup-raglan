@@ -1371,3 +1371,6 @@ body.pastas-list .lf .ph .cht-b:hover{transform:scale(1.08)}
 
 /* v18ac: IA bloqueada fora do PC do administrador */
 body.ai-off :is(.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.q-ai,.rec-b){opacity:.42;filter:grayscale(.7);cursor:not-allowed!important}
+
+/* v18ae: item desativado do menu ainda mostra a dica ao passar o mouse */
+.ctx button:disabled{pointer-events:auto}

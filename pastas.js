@@ -284,7 +284,7 @@ const PLUS=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 const UPLOAD=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L8 19"/><path d="M17 3v6M14 6h6" stroke="#fff"/></svg>`;
 
 function modal({title,text='',input=false,value='',ok='Salvar',danger=false,placeholder='Nome da pasta'}){return new Promise(res=>{
- const m=$(`<div class="m-back"><div class="modal glass" role="dialog"><h3>${esc(title)}</h3>${text?`<p>${esc(text)}</p>`:''}${input?`<input maxlength="80" placeholder="${esc(placeholder)}" value="${esc(value)}">`:''}
+ const m=$(`<div class="m-back"><div class="modal glass" role="dialog"><h3>${esc(title)}</h3>${text?`<p style="white-space:pre-line">${esc(text)}</p>`:''}${input?`<input maxlength="80" placeholder="${esc(placeholder)}" value="${esc(value)}">`:''}
   <div class="m-btns"><button class="m-btn" data-a="c">Cancelar</button><button class="m-btn ${danger?'dan':'pri'}" data-a="s">${esc(ok)}</button></div></div></div>`);
  const inp=m.querySelector('input');const done=v=>{m.remove();document.removeEventListener('keydown',key,true);res(v)};
  const save=()=>{if(input){const v=inp.value.trim();if(!v){inp.focus();inp.style.borderColor='#ff6b6b';return}done(v)}else done(true)};
@@ -790,7 +790,7 @@ function rerenderAll(){pendingRender=false;if(document.body.classList.contains('
 const ctx=$(`<div class="ctx glass" role="menu" hidden></div>`);document.body.append(ctx);
 const MI={copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',paste:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>',
  ren:'<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',del:'<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/>',nfold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6M9 13h6"/>',open:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="m10 11 3 2-3 2"/>'};
-function showMenu(items,x,y){ctx.innerHTML='';for(const it of items){const b=$(`<button role="menuitem"${it.dis?' disabled':''} class="${it.danger?'dan':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${MI[it.ic]}</svg>${esc(it.label)}</button>`);
+function showMenu(items,x,y){ctx.innerHTML='';for(const it of items){const b=$(`<button role="menuitem"${it.dis?' disabled':''} class="${it.danger?'dan':''}"${it.title?` title="${esc(it.title)}"`:''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${MI[it.ic]}</svg>${esc(it.label)}</button>`);
   b.onclick=()=>{closeCtx();if(!it.dis)it.act()};ctx.append(b)}
  ctx.hidden=false;const W=ctx.offsetWidth,H=ctx.offsetHeight;ctx.style.left=Math.max(6,Math.min(x,innerWidth-W-8))+'px';ctx.style.top=Math.max(6,Math.min(y,innerHeight-H-8))+'px'}
 function closeCtx(){ctx.hidden=true}
@@ -802,6 +802,7 @@ function itemAt(el){let x;if(!el||!el.closest)return null;if(el.closest('input,t
  if(x=el.closest('.rp-it[data-r]'))return{type:'related',id:x.dataset.r};if(el.closest('.rp'))return{type:'rspace'};
  if(x=el.closest('.q-row'))return{type:'q',id:x.dataset.q};if(el.closest('.p-queue'))return{type:'qspace'};
  if(x=el.closest('.tile.hist[data-folder]'))return{type:'hist',id:x.dataset.folder};if(x=el.closest('.tile[data-folder],.lf-lbl[data-folder]'))return{type:'folder',id:x.dataset.folder};if(x=el.closest('.ph[data-photo]'))return{type:'photo',id:x.dataset.photo};
+ if(x=el.closest('.pc-it[data-n]'))return{type:'pc',id:x.dataset.n};/* v18ae */
  if(el.closest('.p-main'))return{type:'space'};return null}
 const canPasteFP=()=>clip&&(clip.type==='folder'||clip.type==='photo');
 function openMenuFor(it,x,y){if(!it)return;const C={label:'Copiar',ic:'copy',act:()=>copyItem(it)},items=[];
@@ -814,6 +815,7 @@ function openMenuFor(it,x,y){if(!it)return;const C={label:'Copiar',ic:'copy',act
  else if(it.type==='q')items.push(C,{label:'Colar',ic:'paste',dis:clip?.type!=='q',act:()=>pasteQueue(it.id)},{label:'Renomear',ic:'ren',act:()=>renameItem(it)},{label:'Remover da fila',ic:'del',danger:true,act:()=>delQueue(it.id)});
  else if(it.type==='qspace')items.push({label:'Colar',ic:'paste',dis:clip?.type!=='q',act:()=>pasteQueue(null)});
  else if(it.type==='space'){if(!store.isHist(cur))items.push({label:'Nova pasta',ic:'nfold',act:newFolder});/* v16: same as the 'Nova pasta' tile (not inside Histórico) */items.push({label:'Colar',ic:'paste',dis:!canPasteFP(),act:()=>pasteInto(cur)})}
+ else if(it.type==='pc')items.push({label:'Excluir',ic:'del',danger:true,dis:!aiOK,title:!aiOK?AI_MSG:'',act:()=>pcExcluir(it.id)});/* v18ae */
  else if(it.type==='msg')items.push({label:'Copiar',ic:'copy',act:()=>copyMsg(it.id)},{label:'Excluir',ic:'del',danger:true,act:()=>delMsg(it.id)});
  if(items.length)showMenu(items,x,y)}
 document.addEventListener('contextmenu',e=>{if(!document.body.classList.contains('pastas-on'))return;if(Date.now()-lastTouch<900){if(itemAt(e.target))e.preventDefault();return}
@@ -1078,6 +1080,12 @@ function pcPaint(){const d=pcData;if(pcErr==='antigo'||(!d&&!pcErr)){pcBox.hidde
   h+=`</div>`}
  if(PC_FOOT_ON&&d)h+=`<div class="pc-foot"><span title="${esc(d.pasta||'')}">${d.pasta?'Pasta: '+esc(d.pasta):'Pasta não definida'}</span>${d.local?`${d.existe?'<button type="button" class="pc-lk" data-a="ap">Abrir pasta</button>':''}<button type="button" class="pc-lk" data-a="tr">Trocar pasta</button>`:''}</div>${PC_FOOT_ON&&d.local&&(!d.existe||pcEditing)?`<form class="pc-form"><input type="text" placeholder="G:\\Meu Drive\\Pedidos JC" value="${esc(d.pasta||'')}" spellcheck="false" autocomplete="off"><button class="m-btn pri" type="submit">Salvar</button></form><div class="pc-msg"></div>`:''}`;
  pcBox.innerHTML=h;pcBind()}
+async function pcExcluir(nome){if(!aiOK){toast(AI_MSG,3000);return}
+ const a=(pcData?.arquivos||[]).find(x=>x.nome===nome);const emp=a?a.empresa:nome;
+ if(!await modal({title:'Excluir pedido?',text:`Excluir o pedido "${emp}"?\n\nO arquivo ${nome} será apagado da pasta Pedidos JC e vai para a lixeira do Google Drive, onde dá para recuperar por 30 dias.`,ok:'Excluir',danger:true}))return;
+ try{const j=await fetch(pcUrl('/excluir'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome})}).then(r=>r.json());
+  if(!j.ok){toast(j.erro||'Não consegui excluir',4000);return}toast('Pedido excluído. Ele está na lixeira do Google Drive.',4000);pcJson='';await pcLoad(true)}
+ catch(e){toast('Não consegui excluir',4000)}}
 function pcBind(){const post=(p,b)=>fetch(pcUrl(p),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(r=>r.json());
  pcBox.querySelector('[data-a=re]')?.addEventListener('click',()=>pcLoad(true));
  pcBox.querySelectorAll('.pc-it').forEach(el=>{const nome=el.dataset.n,a=(pcData?.arquivos||[]).find(x=>x.nome===nome);if(!a)return;const vis=()=>{pcMarca(pcKey(a));el.classList.remove('nv');el.querySelector('.pc-new')?.remove()};
