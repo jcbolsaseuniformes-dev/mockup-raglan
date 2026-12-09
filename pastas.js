@@ -119,7 +119,7 @@ class IndexedDBStore extends BaseStore{
 const DOC_BUDGET=850000;
 async function blobToDataURL(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)})}
 const isSvgBlob=(blob,name='')=>(blob&&(blob.type==='image/svg+xml'||/svg\+xml/i.test(blob.type||'')))||/\.svg$/i.test(name||'');
-async function encodeJPEG(src,max,q){const bmp=await createImageBitmap(src);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));
+async function encodeJPEG(src,max,q){const bmp=await decodeImg(src);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);bmp.close?.();return c.toDataURL('image/jpeg',q)}
 async function fitDataURL(blob,sizes=[1200,1000,800,640,480],quals=[.82,.72,.62,.5]){let last;
  for(const m of sizes)for(const q of quals){last=await encodeJPEG(blob,m,q);if(last.length<DOC_BUDGET)return last}
@@ -252,8 +252,20 @@ async function createStore(){
  return new IndexedDBStore().init()}
 
 // ---------- image compression (max ~1600px JPEG) ----------
+
+/* v18af: leitura de imagem tolerante (celular pela rede http): createImageBitmap -> <img> -> erro claro. Aceita arquivos sem tipo MIME (usa a extensao). */
+const IMG_EXT=/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i;
+const isImgFile=f=>!!f&&((f.type||'').startsWith('image/')||(!(f.type)&&IMG_EXT.test(f.name||''))||IMG_EXT.test(f.name||''));
+async function decodeImg(src){
+ let err1=null;
+ if(typeof createImageBitmap==='function'){try{return await createImageBitmap(src)}catch(e){err1=e}}
+ const u=typeof src==='string'?src:URL.createObjectURL(src);
+ try{const im=new Image();im.src=u;await im.decode();return im}
+ catch(e){const heic=/\.(heic|heif)$/i.test(src?.name||'')||/hei[cf]/i.test(src?.type||'');throw new Error(heic?'Este celular mandou a foto em HEIC e o navegador não conseguiu abrir. Tente enviar como JPG (no iPhone: Ajustes > Câmera > Formatos > Mais compatível) ou tire um print.':'Não consegui abrir esta imagem neste aparelho.')}
+ finally{if(typeof src!=='string')setTimeout(()=>URL.revokeObjectURL(u),1000)}
+}
 async function compress(file,max=CFG.maxImageSize||1600,q=CFG.jpegQuality||.85){
- const bmp=await createImageBitmap(file);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+ const bmp=await decodeImg(file);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);bmp.close?.();
  return new Promise(r=>c.toBlob(r,'image/jpeg',q))}
 
@@ -519,9 +531,10 @@ const endT=e=>{if(!tdrag)return;e.preventDefault();const t=tdrag;tdrag=null;drag
  qClear();if(!t.moved){openMenuFor(t.item,t.sx,t.sy);return}if(t.over==='trash')doTrash(t.item);else if(t.over?.queue)qDrop(t.item,t.over.y);else if(t.over)doMove(t.item,t.over.id)};
 document.addEventListener('touchend',endT,{passive:false});document.addEventListener('touchcancel',endT,{passive:false});
 async function newFolder(){const name=await modal({title:'Nova pasta',input:true});if(name)await store.createFolder(name,cur)}
-const fileIn=$(`<input type="file" accept="image/*" multiple hidden>`);document.body.append(fileIn);fileIn.onchange=()=>{upload(fileIn.files);fileIn.value=''};
-async function upload(files){const list=[...files].filter(f=>f.type.startsWith('image/'));if(!list.length)return toast('Selecione arquivos de imagem');const target=cur;let ok=0;
- for(const f of list){try{await store.addPhoto(target,await compress(f),f.name,f.size);ok++}catch(e){console.warn(e)}}toast(`${ok} foto${ok===1?'':'s'} enviada${ok===1?'':'s'}`)}
+const fileIn=$(`<input type="file" accept="image/*,.heic,.heif" multiple class="jc-file">`);document.body.append(fileIn);fileIn.onchange=()=>{upload(fileIn.files);fileIn.value=''};
+async function upload(files){const list=[...files].filter(isImgFile);if(!list.length)return toast('Selecione arquivos de imagem');const target=cur;let ok=0,errs=[];
+ for(const f of list){try{let b;try{b=await compress(f)}catch(e){if(/jpe?g|png|webp|gif/i.test(f.type||'')||/\.(jpe?g|png|webp|gif)$/i.test(f.name||''))b=f;else throw e}await store.addPhoto(target,b,f.name,f.size);ok++}catch(e){console.warn(e);errs.push(e&&e.message||'erro')}}
+ toast(ok?`${ok} foto${ok===1?'':'s'} enviada${ok===1?'':'s'}`+(errs.length?` (${errs.length} falhou)`:''):(errs[0]||'Não consegui enviar a foto'),errs.length?6000:2200)}
 /* v18: chat IA por cartão (aichat.js carregado só quando usado) */
 const AIC_IC='<svg viewBox="0 0 24 24"><path d="M6 3.5h12a3 3 0 0 1 3 3v7.5a3 3 0 0 1-3 3h-5l-4.5 4v-4H6a3 3 0 0 1-3-3V6.5a3 3 0 0 1 3-3z" fill="#22c55e" stroke="#0f1520" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 8.6h9M7.5 12h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 /* v18o: botão IA — envia a imagem ao ChatGPT pelo JC Chat Bridge do PC (navegador escondido) com o prompt FIXO e adiciona o resultado como imagem NOVA na mesma pasta. A original nunca é trocada nem apagada. */
@@ -903,7 +916,7 @@ chatEl.querySelector('.c-form').onsubmit=async e=>{e.preventDefault();emoPop.hid
  cIn.value='';const key=chatKey;
  try{let img=null;if(pend){sendingImg=true;cPend.classList.add('busy');const [full,thumb,dim]=await Promise.all([encodeJPEG(pend,1600,.85),encodeJPEG(pend,360,.72),imgDim(pend)]);const r=await store.chatPutImage(full);img={id:r.id,chunks:r.chunks,thumb,w:dim.w,h:dim.h,mime:'image/jpeg',name:pend.name||'imagem.jpg'}}
   await store.chatSend(key,{folderId:key==='__root'?null:key,author:name,authorId:chatId,text,createdAt:Date.now(),...(img?{img}:{})});if(pend)clearPend()}
- catch(err){console.warn(err);cIn.value=text;toast(pend?'Não foi possível enviar a imagem':'Não foi possível enviar')}
+ catch(err){console.warn(err);cIn.value=text;toast(pend?('Não foi possível enviar a imagem'+(err&&/HEIC|abrir esta imagem/.test(err.message||'')?': '+err.message:'')):'Não foi possível enviar',6000)}
  finally{sendingImg=false;cPend.classList.remove('busy')}cIn.focus()};
 async function copyMsg(id){const m=chatMsgs.find(x=>x.id===id);if(!m)return;
  if(m.img){try{const u=await store.chatImage(m.img);const png=await toPNG(u);await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);toast('Imagem copiada');return}catch(e){const t=m.text||m.img.name||'imagem';try{await navigator.clipboard.writeText(t)}catch{}toast('Não foi possível copiar a imagem — texto/nome copiado');return}}
@@ -915,7 +928,7 @@ let sendingImg=false;const cPend=chatEl.querySelector('.c-pend');
 const imgDim=b=>createImageBitmap(b).then(x=>{const s=Math.min(1,360/Math.max(x.width,x.height));const r={w:Math.round(x.width*s),h:Math.round(x.height*s)};x.close?.();return r}).catch(()=>({w:0,h:0}));
 async function toPNG(u){const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return new Promise(r=>c.toBlob(r,'image/png'))}
 function clearPend(){if(cPend._url)URL.revokeObjectURL(cPend._url);cPend._file=null;cPend._url=null;cPend.hidden=true;cPend.innerHTML=''}
-function setPend(f){if(!f||!f.type.startsWith('image/'))return false;if(f.size>25e6){toast('Imagem grande demais');return true}clearPend();cPend._file=f;cPend._url=URL.createObjectURL(f);
+function setPend(f){if(!isImgFile(f))return false;if(f.size>25e6){toast('Imagem grande demais');return true}clearPend();cPend._file=f;cPend._url=URL.createObjectURL(f);
  cPend.innerHTML=`<img src="${cPend._url}" alt=""><span>${esc(f.name&&f.name!=='image.png'?f.name:'Captura de tela')}</span><button type="button" class="c-pend-x" title="Remover imagem" aria-label="Remover imagem">×</button>`;cPend.hidden=false;
  cPend.querySelector('.c-pend-x').onclick=()=>{clearPend();cIn.focus()};if(chatEl.classList.contains('collapsed'))setCollapsed(false);cIn.focus({preventScroll:true});return true}
 const imgFrom=dt=>{for(const it of dt?.items||[])if(it.kind==='file'&&it.type.startsWith('image/'))return it.getAsFile();for(const f of dt?.files||[])if(f.type.startsWith('image/'))return f;return null};
@@ -923,7 +936,7 @@ cIn.addEventListener('paste',e=>{const f=imgFrom(e.clipboardData);if(f){e.preven
 chatEl.addEventListener('dragover',e=>{if(!drag&&[...(e.dataTransfer?.types||[])].includes('Files')){e.preventDefault();e.stopPropagation();chatEl.classList.add('c-drop')}});
 chatEl.addEventListener('dragleave',e=>{if(!chatEl.contains(e.relatedTarget))chatEl.classList.remove('c-drop')});
 chatEl.addEventListener('drop',e=>{chatEl.classList.remove('c-drop');if(drag)return;const f=imgFrom(e.dataTransfer);if(f){e.preventDefault();e.stopPropagation();setPend(f)}});
-const cAttIn=$(`<input type="file" accept="image/*" hidden>`);chatEl.append(cAttIn);chatEl.querySelector('.c-attb').onclick=()=>cAttIn.click();cAttIn.onchange=()=>{setPend(cAttIn.files[0]);cAttIn.value=''};
+const cAttIn=$(`<input type="file" accept="image/*,.heic,.heif" class="jc-file">`);chatEl.append(cAttIn);chatEl.querySelector('.c-attb').onclick=()=>cAttIn.click();cAttIn.onchange=()=>{setPend(cAttIn.files[0]);cAttIn.value=''};
 cList.addEventListener('load',e=>{if(e.target.tagName==='IMG'&&cList.scrollHeight-cList.scrollTop-cList.clientHeight<e.target.clientHeight+120)cList.scrollTop=cList.scrollHeight},true);
 cList.addEventListener('click',e=>{const b=e.target.closest('.c-img');if(!b)return;const m=chatMsgs.find(x=>x.id===b.closest('.c-msg').dataset.m);if(m?.img)chatLightbox(m)});
 function chatLightbox(m){const lb=$(`<div class="lb c-lb"><button class="x" title="Fechar">×</button><img alt="" src="${esc(m.img.thumb)}"><div class="c-lb-bar"><span>${esc(m.author||'')} · ${hhmm(m.createdAt)}</span><button class="c-lb-dl" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Baixar</button></div></div>`);
