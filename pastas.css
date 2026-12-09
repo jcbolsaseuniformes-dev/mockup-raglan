@@ -1377,3 +1377,8 @@ body.ai-off :is(.ia-b,.vet-b,.cht-b,.aic,.sub-ia-b,.sub-corel,.sub-env,.q-ai,.re
 
 /* v18af: input de arquivo fora da tela, mas nao display:none (alguns celulares nao abrem o seletor) */
 input.jc-file{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;}
+
+/* v18ag: aviso visivel no topo (nao some atras do chat / barra de baixo) */
+#jc-note{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:92vw;z-index:100000;padding:10px 16px;border-radius:12px;background:#0f1b30;border:1px solid #2f8cff;color:#fff;font:600 14px/1.35 Nunito,sans-serif;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.55);pointer-events:none}
+#jc-note.bad{border-color:#ef4444;background:#3a1216}
+#jc-note[hidden]{display:none}

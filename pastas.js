@@ -119,7 +119,7 @@ class IndexedDBStore extends BaseStore{
 const DOC_BUDGET=850000;
 async function blobToDataURL(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)})}
 const isSvgBlob=(blob,name='')=>(blob&&(blob.type==='image/svg+xml'||/svg\+xml/i.test(blob.type||'')))||/\.svg$/i.test(name||'');
-async function encodeJPEG(src,max,q){const bmp=await decodeImg(src);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));
+async function encodeJPEG(src,max,q){const bmp=await decodeImg(src,max);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);bmp.close?.();return c.toDataURL('image/jpeg',q)}
 async function fitDataURL(blob,sizes=[1200,1000,800,640,480],quals=[.82,.72,.62,.5]){let last;
  for(const m of sizes)for(const q of quals){last=await encodeJPEG(blob,m,q);if(last.length<DOC_BUDGET)return last}
@@ -253,19 +253,54 @@ async function createStore(){
 
 // ---------- image compression (max ~1600px JPEG) ----------
 
-/* v18af: leitura de imagem tolerante (celular pela rede http): createImageBitmap -> <img> -> erro claro. Aceita arquivos sem tipo MIME (usa a extensao). */
+/* v18af/v18ag: leitura de imagem tolerante e leve (celular com pouca memoria, pela rede http). */
 const IMG_EXT=/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i;
 const isImgFile=f=>!!f&&((f.type||'').startsWith('image/')||(!(f.type)&&IMG_EXT.test(f.name||''))||IMG_EXT.test(f.name||''));
-async function decodeImg(src){
- let err1=null;
- if(typeof createImageBitmap==='function'){try{return await createImageBitmap(src)}catch(e){err1=e}}
+const jcLog=(...a)=>{try{window.__jcLog&&window.__jcLog(...a)}catch(e){}};
+function jcNote(msg,ms=6000,bad){let e=document.getElementById('jc-note');if(!e){e=document.createElement('div');e.id='jc-note';e.setAttribute('role','status');document.body.append(e)}e.textContent=msg;e.className=bad?'bad':'';e.hidden=false;clearTimeout(e._t);e._t=setTimeout(()=>{e.hidden=true},ms)}
+/* tamanho (e giro EXIF) lidos so do cabecalho do arquivo, sem decodificar a foto inteira */
+async function imgDims(blob){try{const b=new Uint8Array(await blob.slice(0,262144).arrayBuffer());
+ if(b[0]===0xFF&&b[1]===0xD8){let i=2,o=1,w=0,h=0;
+  while(i+9<b.length){if(b[i]!==0xFF){i++;continue}const m=b[i+1];if(m===0xFF){i++;continue}if(m===0xD8||m===0x01||(m>=0xD0&&m<=0xD7)){i+=2;continue}const L=(b[i+2]<<8)|b[i+3];
+   if(m===0xE1&&b[i+4]===0x45&&b[i+5]===0x78&&b[i+6]===0x69&&b[i+7]===0x66){const t=i+10,le=b[t]===0x49,u16=x=>le?b[x]|(b[x+1]<<8):(b[x]<<8)|b[x+1],u32=x=>le?(b[x]|(b[x+1]<<8)|(b[x+2]<<16)|(b[x+3]<<24))>>>0:((b[x]<<24)|(b[x+1]<<16)|(b[x+2]<<8)|b[x+3])>>>0;
+    const ifd=t+u32(t+4),n=u16(ifd);for(let k=0;k<n&&ifd+14+k*12<b.length;k++){const e=ifd+2+k*12;if(u16(e)===0x0112){o=u16(e+8);break}}}
+   if(m>=0xC0&&m<=0xCF&&m!==0xC4&&m!==0xC8&&m!==0xCC){h=(b[i+5]<<8)|b[i+6];w=(b[i+7]<<8)|b[i+8];break}
+   i+=2+L}
+  if(w&&h)return o>=5&&o<=8?{w:h,h:w,o}:{w,h,o}}
+ else if(b[0]===0x89&&b[1]===0x50&&b[2]===0x4E)return{w:((b[16]<<24)|(b[17]<<16)|(b[18]<<8)|b[19])>>>0,h:((b[20]<<24)|(b[21]<<16)|(b[22]<<8)|b[23])>>>0,o:1}}catch(e){}return null}
+async function decodeImg(src,max){
+ if(typeof createImageBitmap==='function'){
+  try{if(max&&typeof Blob!=='undefined'&&src instanceof Blob){const d=await imgDims(src);
+    if(d&&d.w&&d.h&&Math.max(d.w,d.h)>max*1.3){const k=max/Math.max(d.w,d.h),rw=Math.max(1,Math.round(d.w*k)),rh=Math.max(1,Math.round(d.h*k));
+     jcLog('decodifica-reduzida',(src.name||'')+' '+d.w+'x'+d.h+' -> '+rw+'x'+rh,{bytes:src.size,giro:d.o});
+     const bm=await createImageBitmap(src,{resizeWidth:rw,resizeHeight:rh,resizeQuality:'medium'});
+     if(Math.abs(bm.width-rw)<=2&&Math.abs(bm.height-rh)<=2)return bm;bm.close?.()}}
+   return await createImageBitmap(src)}catch(e){jcLog('decodifica-erro',e&&e.message||e)}}
  const u=typeof src==='string'?src:URL.createObjectURL(src);
  try{const im=new Image();im.src=u;await im.decode();return im}
  catch(e){const heic=/\.(heic|heif)$/i.test(src?.name||'')||/hei[cf]/i.test(src?.type||'');throw new Error(heic?'Este celular mandou a foto em HEIC e o navegador não conseguiu abrir. Tente enviar como JPG (no iPhone: Ajustes > Câmera > Formatos > Mais compatível) ou tire um print.':'Não consegui abrir esta imagem neste aparelho.')}
  finally{if(typeof src!=='string')setTimeout(()=>URL.revokeObjectURL(u),1000)}
 }
+/* v18ag: seletor de arquivos do celular. Escuta change E input, zera o valor antes de abrir, confere ao voltar o foco (alguns Android so devolvem assim) e deixa rastro no servidor. */
+const PK_KEY='jc-picker';
+function wirePicker(inp,what,onFiles){let handled=false,got=false;
+ const take=src=>{const fl=[...(inp.files||[])];if(!fl.length||handled)return false;handled=true;got=true;setTimeout(()=>{handled=false},1500);try{localStorage.removeItem(PK_KEY)}catch(e){}
+  jcLog('arquivos',what+' via '+src+': '+fl.length,{lista:fl.slice(0,5).map(f=>(f.name||'?')+'|'+(f.type||'?')+'|'+f.size)});
+  jcNote('Recebi '+fl.length+' arquivo'+(fl.length===1?'':'s')+'… processando',9000);
+  try{onFiles(fl)}catch(e){jcLog('erro',e&&e.message||e)}try{inp.value=''}catch(e){}return true};
+ inp.addEventListener('change',()=>take('change'));inp.addEventListener('input',()=>take('input'));
+ inp.jcOpen=()=>{handled=false;got=false;try{inp.value=''}catch(e){}
+  try{localStorage.setItem(PK_KEY,JSON.stringify({t:Date.now(),what}))}catch(e){}
+  jcLog('seletor-abriu',what);
+  const back=()=>{if(document.hidden)return;window.removeEventListener('focus',back);document.removeEventListener('visibilitychange',back);
+   setTimeout(()=>{if(take('foco')||got)return;{try{localStorage.removeItem(PK_KEY)}catch(e){}jcLog('seletor-vazio',what+' voltou sem arquivo');jcNote('O seletor voltou sem nenhuma foto. Se escolheu uma, tente de novo.',6000,true)}},2500)};
+  setTimeout(()=>{window.addEventListener('focus',back);document.addEventListener('visibilitychange',back)},300);
+  inp.click()}}
+try{const r=JSON.parse(localStorage.getItem(PK_KEY)||'null');if(r&&Date.now()-r.t<10*60000){localStorage.removeItem(PK_KEY);
+ jcLog('recarregou-no-seletor',r.what+' ha '+Math.round((Date.now()-r.t)/1000)+'s');
+ setTimeout(()=>jcNote('A página recarregou enquanto você escolhia a foto (o celular fechou o navegador por falta de memória). Feche outros apps e tente de novo, uma foto por vez.',14000,true),1500)}}catch(e){}
 async function compress(file,max=CFG.maxImageSize||1600,q=CFG.jpegQuality||.85){
- const bmp=await decodeImg(file);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+ const bmp=await decodeImg(file,max);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);bmp.close?.();
  return new Promise(r=>c.toBlob(r,'image/jpeg',q))}
 
@@ -394,7 +429,7 @@ function render(){
  {const hb=$(`<div class="hb"></div>`);const mk=(cl,tt,ic,fn)=>{const b=$(`<button type="button" class="${cl}" title="${tt}" aria-label="${tt}">${ic}</button>`);b.draggable=false;b.onclick=ev=>{ev.stopPropagation();if(!editing)fn()};hb.append(b)};
   if(cur&&!inHist&&store.hist(cur))mk('hb-h','Histórico',HB_HIST,()=>go(store.histId(cur)));
   if(!inHist)mk('hb-n','Nova pasta',PLUS,newFolder);
-  if(cur&&!inHist)mk('hb-u','Enviar fotos',HB_UP,()=>fileIn.click());
+  if(cur&&!inHist)mk('hb-u','Enviar fotos',HB_UP,()=>fileIn.jcOpen());
   head.append(hb)}
  head.append($(`<span class="p-info">${c.folders} pasta${c.folders===1?'':'s'} · ${c.photos} foto${c.photos===1?'':'s'}${store.lan?' · salvo no PC':store.kind==='firebase'?' · sincronizado':' · salvo neste navegador'}${matchMedia('(pointer:coarse)').matches?' · toque e segure para mover':''}</span>`));
  head.querySelector('.p-back')?.addEventListener('click',()=>go(path.length>1?path[path.length-2].id:null));
@@ -402,7 +437,7 @@ function render(){
  const grid=$(`<div class="p-grid"></div>`);main.append(grid);let host=grid;const subLf=[];if(LV&&cur&&store.folder(cur)){const cl=lfMake(store.folder(cur),true);grid.append(cl);host=cl.querySelector('.lf-in')}
 main.classList.toggle('in-hist',inHist);root.classList.toggle('at-root',!cur);/* v13: no Fila de impressão on the root screen */
  if(!LV&&!inHist){const nt=$(`<div class="new-wrap"><div class="new-tile" title="Nova pasta">${PLUS}</div><div class="l-txt"><div class="nm">Nova pasta</div><div class="l-desc">Criar uma pasta nova</div></div></div>`);nt.onclick=e=>{e.stopPropagation();newFolder()};grid.append(nt);
- if(cur&&!inHist){const up=$(`<div class="new-wrap"><div class="up-tile" title="Enviar fotos">${UPLOAD}</div><div class="l-txt"><div class="nm">Enviar fotos</div><div class="l-desc">Enviar imagens para esta pasta</div></div></div>`);up.onclick=e=>{e.stopPropagation();fileIn.click()};grid.append(up)}}
+ if(cur&&!inHist){const up=$(`<div class="new-wrap"><div class="up-tile" title="Enviar fotos">${UPLOAD}</div><div class="l-txt"><div class="nm">Enviar fotos</div><div class="l-desc">Enviar imagens para esta pasta</div></div></div>`);up.onclick=e=>{e.stopPropagation();fileIn.jcOpen()};grid.append(up)}}
  if(inHist)host.append($(`<div class="hist-note">${HIST_SVG}<div><b>Histórico</b><span>Fotos enviadas para a Fila de impressão. Arraste um item da fila de volta para a tela principal para restaurá-lo.</span></div></div>`));
  const curF=store.folder(cur);
  if(curF?.isOrder){head.append(Object.assign($(`<button class="zip-btn" title="Baixar todos os arquivos do pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Baixar tudo (.zip)</button>`),{onclick:()=>zipOrder(cur)}));
@@ -531,10 +566,15 @@ const endT=e=>{if(!tdrag)return;e.preventDefault();const t=tdrag;tdrag=null;drag
  qClear();if(!t.moved){openMenuFor(t.item,t.sx,t.sy);return}if(t.over==='trash')doTrash(t.item);else if(t.over?.queue)qDrop(t.item,t.over.y);else if(t.over)doMove(t.item,t.over.id)};
 document.addEventListener('touchend',endT,{passive:false});document.addEventListener('touchcancel',endT,{passive:false});
 async function newFolder(){const name=await modal({title:'Nova pasta',input:true});if(name)await store.createFolder(name,cur)}
-const fileIn=$(`<input type="file" accept="image/*,.heic,.heif" multiple class="jc-file">`);document.body.append(fileIn);fileIn.onchange=()=>{upload(fileIn.files);fileIn.value=''};
-async function upload(files){const list=[...files].filter(isImgFile);if(!list.length)return toast('Selecione arquivos de imagem');const target=cur;let ok=0,errs=[];
- for(const f of list){try{let b;try{b=await compress(f)}catch(e){if(/jpe?g|png|webp|gif/i.test(f.type||'')||/\.(jpe?g|png|webp|gif)$/i.test(f.name||''))b=f;else throw e}await store.addPhoto(target,b,f.name,f.size);ok++}catch(e){console.warn(e);errs.push(e&&e.message||'erro')}}
- toast(ok?`${ok} foto${ok===1?'':'s'} enviada${ok===1?'':'s'}`+(errs.length?` (${errs.length} falhou)`:''):(errs[0]||'Não consegui enviar a foto'),errs.length?6000:2200)}
+const fileIn=$(`<input type="file" accept="image/*,.heic,.heif" multiple class="jc-file">`);document.body.append(fileIn);wirePicker(fileIn,'pasta',fl=>upload(fl));
+async function upload(files){const all=[...files],list=all.filter(isImgFile);
+ if(!list.length){jcLog('upload-sem-imagem',all.map(f=>(f.name||'?')+'|'+(f.type||'?')).join(','));jcNote('Esses arquivos não parecem imagem: '+all.map(f=>f.name||f.type||'?').slice(0,3).join(', '),7000,true);return toast('Selecione arquivos de imagem')}
+ const target=cur;let ok=0,errs=[];
+ for(let i=0;i<list.length;i++){const f=list[i];try{jcNote(`Enviando ${i+1} de ${list.length}: ${f.name||'foto'} (${Math.round((f.size||0)/1024)} KB)…`,60000);jcLog('upload-ini',(f.name||'?')+' '+(f.type||'?')+' '+f.size);
+  let b;try{b=await compress(f)}catch(e){jcLog('compress-erro',e&&e.message||e);if(/jpe?g|png|webp|gif/i.test(f.type||'')||/\.(jpe?g|png|webp|gif)$/i.test(f.name||''))b=f;else throw e}
+  await store.addPhoto(target,b,f.name,f.size);ok++;jcLog('upload-ok',f.name||'?')}catch(e){console.warn(e);errs.push(e&&e.message||'erro');jcLog('upload-erro',e&&e.message||e)}}
+ const msg=ok?`${ok} foto${ok===1?'':'s'} enviada${ok===1?'':'s'}`+(errs.length?` (${errs.length} falhou: ${errs[0]})`:''):(errs[0]||'Não consegui enviar a foto');
+ jcNote(msg,ok&&!errs.length?5000:9000,!ok||errs.length);toast(msg,errs.length?6000:2200)}
 /* v18: chat IA por cartão (aichat.js carregado só quando usado) */
 const AIC_IC='<svg viewBox="0 0 24 24"><path d="M6 3.5h12a3 3 0 0 1 3 3v7.5a3 3 0 0 1-3 3h-5l-4.5 4v-4H6a3 3 0 0 1-3-3V6.5a3 3 0 0 1 3-3z" fill="#22c55e" stroke="#0f1520" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 8.6h9M7.5 12h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 /* v18o: botão IA — envia a imagem ao ChatGPT pelo JC Chat Bridge do PC (navegador escondido) com o prompt FIXO e adiciona o resultado como imagem NOVA na mesma pasta. A original nunca é trocada nem apagada. */
@@ -914,9 +954,9 @@ function chatSync(){const k=cur||'__root';const f=cur?store.folder(cur):null;cha
 chatEl.querySelector('.c-form').onsubmit=async e=>{e.preventDefault();emoPop.hidden=true;const text=cp1000(cIn.value.trim());const pend=cPend._file;if((!text&&!pend)||!chatKey||sendingImg)return;
  let name=meName();if(!name){name=await modal({title:'Seu nome no chat',text:'Como você quer aparecer nas mensagens?',input:true,placeholder:'Seu nome',ok:'Salvar'});if(!name)return;name=name.slice(0,40);localStorage.setItem(CHAT_ME_KEY,name);paintMe()}
  cIn.value='';const key=chatKey;
- try{let img=null;if(pend){sendingImg=true;cPend.classList.add('busy');const [full,thumb,dim]=await Promise.all([encodeJPEG(pend,1600,.85),encodeJPEG(pend,360,.72),imgDim(pend)]);const r=await store.chatPutImage(full);img={id:r.id,chunks:r.chunks,thumb,w:dim.w,h:dim.h,mime:'image/jpeg',name:pend.name||'imagem.jpg'}}
+ try{let img=null;if(pend){sendingImg=true;cPend.classList.add('busy');jcLog('chat-img-ini',(pend.name||'?')+' '+(pend.type||'?')+' '+pend.size);const full=await encodeJPEG(pend,1600,.85);const thumb=await encodeJPEG(pend,360,.72);const dim=await imgDim(pend);const r=await store.chatPutImage(full);img={id:r.id,chunks:r.chunks,thumb,w:dim.w,h:dim.h,mime:'image/jpeg',name:pend.name||'imagem.jpg'}}
   await store.chatSend(key,{folderId:key==='__root'?null:key,author:name,authorId:chatId,text,createdAt:Date.now(),...(img?{img}:{})});if(pend)clearPend()}
- catch(err){console.warn(err);cIn.value=text;toast(pend?('Não foi possível enviar a imagem'+(err&&/HEIC|abrir esta imagem/.test(err.message||'')?': '+err.message:'')):'Não foi possível enviar',6000)}
+ catch(err){console.warn(err);jcLog('chat-erro',err&&err.message||err);if(pend)jcNote('Não foi possível enviar a imagem: '+(err&&err.message||'erro'),8000,true);cIn.value=text;toast(pend?('Não foi possível enviar a imagem'+(err&&/HEIC|abrir esta imagem/.test(err.message||'')?': '+err.message:'')):'Não foi possível enviar',6000)}
  finally{sendingImg=false;cPend.classList.remove('busy')}cIn.focus()};
 async function copyMsg(id){const m=chatMsgs.find(x=>x.id===id);if(!m)return;
  if(m.img){try{const u=await store.chatImage(m.img);const png=await toPNG(u);await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);toast('Imagem copiada');return}catch(e){const t=m.text||m.img.name||'imagem';try{await navigator.clipboard.writeText(t)}catch{}toast('Não foi possível copiar a imagem — texto/nome copiado');return}}
@@ -925,7 +965,7 @@ async function delMsg(id){if(await modal({title:'Excluir mensagem?',text:'A mens
 window.__pastasChat={key:()=>chatKey,msgs:()=>chatMsgs};
 // ---------- v14: chat images (paste / drop / attach), lightbox, resize ----------
 let sendingImg=false;const cPend=chatEl.querySelector('.c-pend');
-const imgDim=b=>createImageBitmap(b).then(x=>{const s=Math.min(1,360/Math.max(x.width,x.height));const r={w:Math.round(x.width*s),h:Math.round(x.height*s)};x.close?.();return r}).catch(()=>({w:0,h:0}));
+const imgDim=b=>decodeImg(b,360).then(x=>{const s=Math.min(1,360/Math.max(x.width,x.height));const r={w:Math.round(x.width*s),h:Math.round(x.height*s)};x.close?.();return r}).catch(()=>({w:0,h:0}));
 async function toPNG(u){const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return new Promise(r=>c.toBlob(r,'image/png'))}
 function clearPend(){if(cPend._url)URL.revokeObjectURL(cPend._url);cPend._file=null;cPend._url=null;cPend.hidden=true;cPend.innerHTML=''}
 function setPend(f){if(!isImgFile(f))return false;if(f.size>25e6){toast('Imagem grande demais');return true}clearPend();cPend._file=f;cPend._url=URL.createObjectURL(f);
@@ -936,7 +976,7 @@ cIn.addEventListener('paste',e=>{const f=imgFrom(e.clipboardData);if(f){e.preven
 chatEl.addEventListener('dragover',e=>{if(!drag&&[...(e.dataTransfer?.types||[])].includes('Files')){e.preventDefault();e.stopPropagation();chatEl.classList.add('c-drop')}});
 chatEl.addEventListener('dragleave',e=>{if(!chatEl.contains(e.relatedTarget))chatEl.classList.remove('c-drop')});
 chatEl.addEventListener('drop',e=>{chatEl.classList.remove('c-drop');if(drag)return;const f=imgFrom(e.dataTransfer);if(f){e.preventDefault();e.stopPropagation();setPend(f)}});
-const cAttIn=$(`<input type="file" accept="image/*,.heic,.heif" class="jc-file">`);chatEl.append(cAttIn);chatEl.querySelector('.c-attb').onclick=()=>cAttIn.click();cAttIn.onchange=()=>{setPend(cAttIn.files[0]);cAttIn.value=''};
+const cAttIn=$(`<input type="file" accept="image/*,.heic,.heif" class="jc-file">`);chatEl.append(cAttIn);wirePicker(cAttIn,'chat',fl=>{if(!setPend(fl[0]))jcNote('Esse arquivo não parece uma imagem que o navegador reconheça.',6000,true)});chatEl.querySelector('.c-attb').onclick=()=>cAttIn.jcOpen();
 cList.addEventListener('load',e=>{if(e.target.tagName==='IMG'&&cList.scrollHeight-cList.scrollTop-cList.clientHeight<e.target.clientHeight+120)cList.scrollTop=cList.scrollHeight},true);
 cList.addEventListener('click',e=>{const b=e.target.closest('.c-img');if(!b)return;const m=chatMsgs.find(x=>x.id===b.closest('.c-msg').dataset.m);if(m?.img)chatLightbox(m)});
 function chatLightbox(m){const lb=$(`<div class="lb c-lb"><button class="x" title="Fechar">×</button><img alt="" src="${esc(m.img.thumb)}"><div class="c-lb-bar"><span>${esc(m.author||'')} · ${hhmm(m.createdAt)}</span><button class="c-lb-dl" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Baixar</button></div></div>`);
